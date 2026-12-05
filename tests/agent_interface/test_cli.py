@@ -369,3 +369,79 @@ def test_execute_run_lazy_loads_ime_domain(tmp_path):
 
     assert result.passed is True
 
+
+def test_cli_baseline_and_restore_allow_emulator(tmp_path, monkeypatch):
+    import json
+
+    from tests.device_state.fake_adb import PLAY, TARGET, FakePhone
+
+    phone = FakePhone(devices_list=[("emulator-5554", "device")])
+    monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
+    runner = CliRunner()
+
+    blocked_dir = tmp_path / "blocked"
+    blocked = runner.invoke(
+        cli.main, ["baseline", TARGET, "--dir", str(blocked_dir), "--packages-prefix", PLAY]
+    )
+    assert blocked.exit_code == 2
+    assert "BLOCKED:" in blocked.output
+    assert "emulator" in blocked.output
+
+    emu_dir = tmp_path / "emu"
+    ok_baseline = runner.invoke(
+        cli.main,
+        [
+            "baseline",
+            TARGET,
+            "--dir",
+            str(emu_dir),
+            "--packages-prefix",
+            PLAY,
+            "--allow-emulator",
+        ],
+    )
+    assert ok_baseline.exit_code == 0, ok_baseline.output
+    saved = json.loads((emu_dir / "baseline.json").read_text())
+    assert saved["allow_emulator"] is True
+
+    phone.run_candidate_test(code=100)
+    ok_restore = runner.invoke(
+        cli.main,
+        ["restore", TARGET, "--dir", str(emu_dir), "--result", "PASS"],
+    )
+    assert ok_restore.exit_code == 0, ok_restore.output
+
+    legacy_phone = FakePhone(devices_list=[("emulator-5554", "device")])
+    monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: legacy_phone)
+    legacy_dir = tmp_path / "legacy"
+    runner.invoke(
+        cli.main,
+        [
+            "baseline",
+            TARGET,
+            "--dir",
+            str(legacy_dir),
+            "--packages-prefix",
+            PLAY,
+            "--allow-emulator",
+        ],
+    )
+    legacy_json = json.loads((legacy_dir / "baseline.json").read_text())
+    legacy_json["allow_emulator"] = False
+    (legacy_dir / "baseline.json").write_text(json.dumps(legacy_json))
+    legacy_phone.run_candidate_test(code=100)
+
+    blocked_restore = runner.invoke(
+        cli.main,
+        ["restore", TARGET, "--dir", str(legacy_dir), "--result", "PASS"],
+    )
+    assert blocked_restore.exit_code == 2
+    assert "emulator" in blocked_restore.output
+
+    forced_restore = runner.invoke(
+        cli.main,
+        ["restore", TARGET, "--dir", str(legacy_dir), "--result", "PASS", "--allow-emulator"],
+    )
+    assert forced_restore.exit_code == 0, forced_restore.output
+
+

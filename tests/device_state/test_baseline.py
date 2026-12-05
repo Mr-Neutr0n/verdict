@@ -75,6 +75,22 @@ def test_preflight_passes_for_one_unlocked_phone():
     preflight(FakePhone(), "R5CX")
 
 
+def test_preflight_allows_emulator_when_enabled():
+    phone = FakePhone(devices_list=[("emulator-5554", "device")])
+    preflight(phone, None, allow_emulator=True)
+
+
+def test_take_baseline_persists_allow_emulator_and_defaults_false(folder):
+    phone = FakePhone(devices_list=[("emulator-5554", "device")])
+    baseline = take_baseline(phone, TARGET, PLAY, folder, allow_emulator=True)
+    assert baseline.allow_emulator is True
+    saved = json.loads((folder / BASELINE_FILE).read_text())
+    assert saved["allow_emulator"] is True
+    del saved["allow_emulator"]
+    legacy = Baseline.model_validate(saved)
+    assert legacy.allow_emulator is False
+
+
 def test_baseline_records_everything_and_switches_keyboard(folder):
     phone = FakePhone()
     baseline = take_baseline(phone, TARGET, PLAY, folder)

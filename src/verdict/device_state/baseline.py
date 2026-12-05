@@ -66,6 +66,7 @@ class Baseline(BaseModel):
     pretest_apk: str | None = None
     app_data_tar: str | None = None
     ime_enabled_by_verdict: str | None = None
+    allow_emulator: bool = False
 
 
 def check_package_name(name: str) -> str:
@@ -91,7 +92,12 @@ def prepare_private_folder(folder: Path) -> Path:
     return folder
 
 
-def preflight(adb: Adb, serial: str | None, check_lock: bool = True) -> None:
+def preflight(
+    adb: Adb,
+    serial: str | None,
+    check_lock: bool = True,
+    allow_emulator: bool = False,
+) -> None:
     devices = adb.devices()
     if not devices:
         raise BlockedError("no phone is connected")
@@ -100,8 +106,10 @@ def preflight(adb: Adb, serial: str | None, check_lock: bool = True) -> None:
     found_serial, state = devices[0]
     if serial is not None and found_serial != serial:
         raise BlockedError("the connected device is not the one given with --device")
-    if found_serial.startswith("emulator-"):
-        raise BlockedError("the connected device is an emulator; use the phone")
+    if found_serial.startswith("emulator-") and not allow_emulator:
+        raise BlockedError(
+            "the connected device is an emulator; pass --allow-emulator or use a physical phone"
+        )
     if state != "device":
         raise BlockedError(f"the phone is in the {state!r} state, not 'device'")
     user = adb.shell("am get-current-user").strip()
@@ -219,7 +227,13 @@ def _backup_app_data(adb: Adb, package: str, folder: Path) -> dict[str, str]:
     return checksums
 
 
-def take_baseline(adb: Adb, package: str, prefix: str, folder: Path) -> Baseline:
+def take_baseline(
+    adb: Adb,
+    package: str,
+    prefix: str,
+    folder: Path,
+    allow_emulator: bool = False,
+) -> Baseline:
     check_package_name(package)
     check_package_name(prefix)
     if not in_family(package, prefix):
@@ -234,6 +248,7 @@ def take_baseline(adb: Adb, package: str, prefix: str, folder: Path) -> Baseline
         created_at=datetime.now(UTC),
         state=DeviceState(packages=packages, keyboard=keyboard, display=display, apk_sha256=apk_sha),
         pretest_apk=PRETEST_APK if installed else None,
+        allow_emulator=allow_emulator,
     )
     save_baseline(folder, baseline)
     if not installed:

@@ -454,11 +454,15 @@ def execute_baseline(
     prefix: str | None,
     device: str | None,
     adb_factory: AdbFactory | None = None,
+    allow_emulator: bool = False,
 ) -> tuple[Baseline, Path]:
     adb = (adb_factory or SubprocessAdb)(device)
     resolved = prepare_private_folder(folder)
-    preflight(adb, device)
-    return take_baseline(adb, package, prefix or package, resolved), resolved
+    preflight(adb, device, allow_emulator=allow_emulator)
+    return (
+        take_baseline(adb, package, prefix or package, resolved, allow_emulator=allow_emulator),
+        resolved,
+    )
 
 
 @main.command()
@@ -477,14 +481,31 @@ def execute_baseline(
     "Default: PACKAGE.",
 )
 @click.option("--device", "-s", default=None, help="adb serial of the one connected phone.")
-def baseline(package: str, folder: Path, packages_prefix: str | None, device: str | None) -> None:
+@click.option(
+    "--allow-emulator",
+    is_flag=True,
+    help="Allow recording a baseline on an Android emulator.",
+)
+def baseline(
+    package: str,
+    folder: Path,
+    packages_prefix: str | None,
+    device: str | None,
+    allow_emulator: bool,
+) -> None:
     """Record the phone's state for PACKAGE before a device test.
 
     Exit 0: saved. Exit 2: BLOCKED (the reason is printed); the phone is unchanged,
     or its keyboard is set back.
     """
     try:
-        result, resolved = execute_baseline(package, folder, packages_prefix, device)
+        result, resolved = execute_baseline(
+            package,
+            folder,
+            packages_prefix,
+            device,
+            allow_emulator=allow_emulator,
+        )
     except (BlockedError, OSError) as exc:
         click.echo(f"BLOCKED: {exc}")
         raise SystemExit(2) from exc
@@ -500,11 +521,17 @@ def execute_restore(
     result: TestResult,
     device: str | None,
     adb_factory: AdbFactory | None = None,
+    allow_emulator: bool = False,
 ) -> RestoreReport:
     baseline = load_baseline(folder, package)
     adb = (adb_factory or SubprocessAdb)(device)
     try:
-        preflight(adb, device, check_lock=False)
+        preflight(
+            adb,
+            device,
+            check_lock=False,
+            allow_emulator=allow_emulator or baseline.allow_emulator,
+        )
     except (AdbError, OSError) as exc:
         raise BlockedError(f"the preflight check failed: {exc}") from exc
     try:
@@ -530,8 +557,18 @@ def execute_restore(
 )
 @click.option("--keep-backup", is_flag=True, help="Keep the backup files after a good check.")
 @click.option("--device", "-s", default=None, help="adb serial of the one connected phone.")
+@click.option(
+    "--allow-emulator",
+    is_flag=True,
+    help="Allow restoring onto an Android emulator.",
+)
 def restore_command(
-    package: str, folder: Path, result: TestResult, keep_backup: bool, device: str | None
+    package: str,
+    folder: Path,
+    result: TestResult,
+    keep_backup: bool,
+    device: str | None,
+    allow_emulator: bool,
 ) -> None:
     """Put the phone back to the baseline of PACKAGE after a device test.
 
@@ -539,7 +576,7 @@ def restore_command(
     stays. Exit 2: BLOCKED (the reason is printed).
     """
     try:
-        report = execute_restore(package, folder, result, device)
+        report = execute_restore(package, folder, result, device, allow_emulator=allow_emulator)
     except BlockedError as exc:
         click.echo(f"BLOCKED: {exc}")
         raise SystemExit(2) from exc
