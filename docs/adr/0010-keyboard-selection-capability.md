@@ -4,16 +4,14 @@
 Accepted
 
 ## Context
-SmarType is a keyboard. A SmarType scenario must make the SmarType keyboard the active keyboard
-before it types.
+An IME scenario must make the keyboard under test the active keyboard before it types.
 
-- On Android, `adb shell ime set IME_ID` selects an input method. The SmarType runbook runs it
-  before each run.
+- On Android, `adb shell ime set IME_ID` selects an input method before or during a run.
 - On iOS, no command selects a keyboard (ADR-0009). The user turns the keyboard on one time in
   Settings > General > Keyboard > Keyboards. Then a long press on the globe key ("Next
   keyboard") shows a list of the keyboards that are on. A tap on a name selects that keyboard.
 
-The SmarType iOS app will be a keyboard extension. Thus each iOS scenario needs a step that
+An iOS keyboard app ships as a keyboard extension. Thus each iOS scenario needs a step that
 selects the keyboard. The step must also check that the keyboard changed. A tap that does not
 select the keyboard must not give a false PASS later in the scenario.
 
@@ -44,7 +42,7 @@ on-screen keyboard to select.
 
   ```yaml
   - action: select_keyboard
-    keyboard: {android: "bha.keys.smartype.debug/bha.keys.smartype.FlorisImeService", ios: "SmarType"}
+    keyboard: {android: "com.example.keyboard.debug/com.example.keyboard.ExampleImeService", ios: "Example Keyboard"}
     selector: {resource_id: "keyboard_view"}
   ```
 
@@ -53,7 +51,7 @@ on-screen keyboard to select.
 
 ## Consequences
 **Positive:**
-- One step selects the keyboard on both platforms. A SmarType scenario can run on Android and
+- One step selects the keyboard on both platforms. An IME scenario can run on Android and
   iOS without a platform-specific setup script.
 - The driver checks the result from the system state (`Selected` trait, `default_input_method`).
   It does not depend on how the keyboard looks.
@@ -64,7 +62,7 @@ on-screen keyboard to select.
 - The iOS method depends on XCUITest names (`Next keyboard`, `InputSwitcherTable`,
   `PopoverDismissRegion`) and the `Selected` trait. These names were read on iOS 26. A future
   iOS version can change them. The errors then say which step failed.
-- The names in the iOS list are localized and can have a subtitle ("SmarType, English"). A
+- The names in the iOS list are localized and can have a subtitle ("Example Keyboard, English"). A
   scenario must give the name as the list shows it.
 - The name has a different meaning on each platform (IME id on Android, list name on iOS). The
   per-platform form makes this clear.

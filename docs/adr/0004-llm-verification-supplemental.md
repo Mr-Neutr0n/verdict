@@ -9,7 +9,7 @@ logs. It would be simpler, in some cases, to let the LLM be the sole judge of pa
 given check rather than also writing a deterministic assertion.
 
 ## Decision
-Every core SmarType behavior that the platform verifies (keyboard visible, text inserted,
+Every core app or IME behavior that the platform verifies (keyboard visible, text inserted,
 clipboard updated, no crash, latency thresholds) has a deterministic assertion as the primary
 pass/fail mechanism. LLM verification is used only for (a) genuinely subjective or visual
 judgments that have no reliable deterministic proxy (e.g. "does this look visually broken"), or

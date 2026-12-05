@@ -1,6 +1,6 @@
 # IME selector contract
 
-The IME actions and assertions in `src/verdict/domains/ime/` find the SmarType keyboard UI by
+The IME actions and assertions in `src/verdict/domains/ime/` find the keyboard UI under test by
 fixed names. This document gives the names and how the app must set them on each platform.
 
 ## Rule

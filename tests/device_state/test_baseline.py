@@ -136,7 +136,7 @@ def test_baseline_reads_before_it_changes_the_phone(folder):
 def test_baseline_enables_a_keyboard_when_no_other_is_enabled(folder):
     phone = FakePhone()
     phone.secure["enabled_input_methods"] = TARGET_IME
-    phone.all_imes = [f"{PLAY}/bha.keys.smartype.FlorisImeService", TARGET_IME, SAMSUNG]
+    phone.all_imes = [f"{PLAY}/com.example.keyboard.ExampleImeService", TARGET_IME, SAMSUNG]
     baseline = take_baseline(phone, TARGET, PLAY, folder)
     assert baseline.ime_enabled_by_verdict == SAMSUNG
     assert phone.secure["default_input_method"] == SAMSUNG

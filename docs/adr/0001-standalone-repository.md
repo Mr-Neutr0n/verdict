@@ -4,13 +4,13 @@
 Accepted
 
 ## Context
-The SmarType app repo (`smartype/`) is an Android/Kotlin/Gradle project. The testing platform is
+A target mobile app repository is typically an Android/Kotlin/Gradle or iOS/Xcode project. The testing platform is
 Python tooling (orchestration, LLM calls, MCP server) with a different release cadence, different
-contributor audience, and potentially reusable value beyond SmarType.
+contributor audience, and reusable value across mobile apps.
 
 ## Decision
-The testing platform lives in its own repository (e.g. `verdict`), separate from
-`smartype/`, as a single repo (not split further into e.g. `smartype-agent` + `verdict`).
+The testing platform lives in its own repository (`verdict`), separate from any target app
+repository, as a single repo (not split further into e.g. `verdict-agent` + `verdict`).
 
 ## Consequences
 **Positive:**
@@ -21,19 +21,19 @@ The testing platform lives in its own repository (e.g. `verdict`), separate from
 - No forced coupling between the platform's release cadence and the app's.
 
 **Negative:**
-- Cross-repo coordination is needed when the SmarType app changes in ways that affect scenarios
-  (new resource-ids, new screens). Mitigated by treating the APK path/build as a runtime input to
+- Cross-repo coordination is needed when the app under test changes in ways that affect scenarios
+  (new resource-ids, new screens). Mitigated by treating the APK or `.app` path/build as a runtime input to
   the testing platform (a CLI/MCP argument), not a git submodule or build-time dependency — the
-  platform never needs to check out `smartype/` source.
+  platform never needs to check out the target app's source.
 - A single-repo split (not two) means the Agent Interface (MCP layer) cannot be
   independently versioned/distributed from the core engine. Acceptable: there is no current
   requirement for that, and splitting later if it becomes necessary is a mechanical extraction,
   not a redesign, given the existing internal module boundaries (see architecture.md §11).
 
 ## Alternatives Considered
-- **Monorepo subdirectory inside `smartype/`.** Rejected: forces Python and Gradle tooling into
-  one CI matrix, and couples the platform's commit history/versioning to an unrelated Android app.
-- **Two repos (`smartype-agent` + `verdict`) from day one.** Rejected as premature: the
+- **Monorepo subdirectory inside the target app repository.** Rejected: forces Python and Gradle tooling into
+  one CI matrix, and couples the platform's commit history/versioning to a single mobile app.
+- **Two repos (`verdict-agent` + `verdict`) from day one.** Rejected as premature: the
   "agent interface" is a thin layer over the testing engine with the same contributors and release
   cadence; splitting now would mean cross-repo versioning overhead before there's an actual
   boundary forcing it.

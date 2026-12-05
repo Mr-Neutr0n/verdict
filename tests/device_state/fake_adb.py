@@ -10,9 +10,9 @@ from pathlib import Path
 
 from verdict.device_state.adb import AdbError
 
-TARGET = "bha.keys.smartype.debug"
-PLAY = "bha.keys.smartype"
-TARGET_IME = f"{TARGET}/bha.keys.smartype.FlorisImeService"
+TARGET = "com.example.keyboard.debug"
+PLAY = "com.example.keyboard"
+TARGET_IME = f"{TARGET}/com.example.keyboard.ExampleImeService"
 GBOARD = "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME"
 SAMSUNG = "com.samsung.android.honeyboard/.service.HoneyBoardService"
 

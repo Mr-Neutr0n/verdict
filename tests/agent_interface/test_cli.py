@@ -138,14 +138,14 @@ def test_run_command_parses_variables(tmp_path, monkeypatch):
             "run",
             str(path),
             "-e",
-            "target_app=bha.keys.smartype.debug",
+            "target_app=com.example.app",
             "--output-dir",
             str(output_dir),
         ],
     )
 
     assert result.exit_code == 0
-    assert driver.current_package == "bha.keys.smartype.debug"
+    assert driver.current_package == "com.example.app"
 
 
 def test_run_command_rejects_malformed_variable(tmp_path):
@@ -176,7 +176,7 @@ def test_baseline_command_exits_2_when_blocked(tmp_path, monkeypatch):
     phone = FakePhone(devices_list=[])
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["baseline", "bha.keys.smartype.debug", "--dir", str(tmp_path / "e")]
+        cli.main, ["baseline", "com.example.keyboard.debug", "--dir", str(tmp_path / "e")]
     )
     assert result.exit_code == 2
     assert "BLOCKED: no phone is connected" in result.output
@@ -197,7 +197,7 @@ def test_restore_command_prints_table_and_deletes_backups(tmp_path, monkeypatch)
     phone, folder = _baseline_and_test(tmp_path)
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["restore", "bha.keys.smartype.debug", "--dir", str(folder), "--result", "FAIL"]
+        cli.main, ["restore", "com.example.keyboard.debug", "--dir", str(folder), "--result", "FAIL"]
     )
     assert result.exit_code == 0, result.output
     assert "| item | baseline | final | equal |" in result.output
@@ -212,7 +212,7 @@ def test_restore_command_exits_1_and_keeps_backups_on_a_difference(tmp_path, mon
     phone.builds[b"pretest-apk"] = (100, "something-else")
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["restore", "bha.keys.smartype.debug", "--dir", str(folder), "--result", "FAIL"]
+        cli.main, ["restore", "com.example.keyboard.debug", "--dir", str(folder), "--result", "FAIL"]
     )
     assert result.exit_code == 1, result.output
     assert "| no |" in result.output
@@ -224,11 +224,11 @@ def test_restore_command_blocks_when_adb_fails(tmp_path, monkeypatch):
     phone.fail_on = {"tar -xf"}
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["restore", "bha.keys.smartype.debug", "--dir", str(folder), "--result", "PASS"]
+        cli.main, ["restore", "com.example.keyboard.debug", "--dir", str(folder), "--result", "PASS"]
     )
     assert result.exit_code == 2
     assert "BLOCKED: the restore stopped; finish recovery manually:" in result.output
-    assert "from the skill" not in result.output
+    assert "skill" not in result.output.lower()
 
 
 def test_restore_command_reports_apk_probe_failure_and_keeps_backups(tmp_path, monkeypatch):
@@ -249,7 +249,7 @@ def test_restore_command_reports_apk_probe_failure_and_keeps_backups(tmp_path, m
     monkeypatch.setattr(phone, "pull", interrupted_pull)
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["restore", "bha.keys.smartype.debug", "--dir", str(folder), "--result", "FAIL"]
+        cli.main, ["restore", "com.example.keyboard.debug", "--dir", str(folder), "--result", "FAIL"]
     )
     assert result.exit_code == 2, result.output
     assert "BLOCKED: the restore stopped" in result.output
@@ -270,7 +270,7 @@ def test_restore_command_blocks_when_adb_fails_in_the_preflight(tmp_path, monkey
     phone.devices = broken_devices
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["restore", "bha.keys.smartype.debug", "--dir", str(folder), "--result", "FAIL"]
+        cli.main, ["restore", "com.example.keyboard.debug", "--dir", str(folder), "--result", "FAIL"]
     )
     assert result.exit_code == 2, result.output
     assert "BLOCKED: the preflight check failed" in result.output
@@ -314,7 +314,7 @@ def test_run_command_writes_the_report_when_a_hierarchy_assertion_is_blocked(tmp
     scenario_path = _write_scenario(
         tmp_path,
         steps=[
-            {"action": "launch", "package": "bha.keys.smartype.debug"},
+            {"action": "launch", "package": "com.example.keyboard.debug"},
             {"action": "assert", "assertion": "keyboard_visible"},
         ],
     )

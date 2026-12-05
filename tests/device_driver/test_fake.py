@@ -75,17 +75,17 @@ def test_wait_for_true_when_present_false_when_absent():
 def test_install_launch_uninstall_lifecycle():
     driver = FakeDeviceDriver()
     driver.install("app.apk")
-    driver.launch("bha.keys.smartype")
+    driver.launch("com.example.app")
     assert "app.apk" in driver.installed_packages
-    assert driver.current_package == "bha.keys.smartype"
-    driver.uninstall("bha.keys.smartype")
+    assert driver.current_package == "com.example.app"
+    driver.uninstall("com.example.app")
     assert driver.current_package is None
 
 
 def test_clear_data_records_package():
     driver = FakeDeviceDriver()
-    driver.clear_data("bha.keys.smartype")
-    assert driver.cleared_data == ["bha.keys.smartype"]
+    driver.clear_data("com.example.app")
+    assert driver.cleared_data == ["com.example.app"]
 
 
 def test_set_logs_controls_collect_logs_content():

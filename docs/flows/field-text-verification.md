@@ -1,6 +1,6 @@
 # Field text verification
 
-Last verified: 2026-11-06, source and host tests only. Physical verification remains deferred.
+Last verified: 2026-12-05, source and host tests only. Physical verification remains deferred.
 
 ## Abstract
 Verdict checks the preview field after keyboard input.
@@ -12,22 +12,25 @@ The scenario report states whether the field contains the expected text.
 It includes the actual field text, including Unicode and whitespace.
 
 ## Entry points
-- Scenario `assert` with `text_inserted` or `autocorrect_applied` enters `scenario_engine/runner.py`.
-- The assertion registry selects the implementation in `domains/ime/assertions.py`.
+- `execute_run()` in `src/verdict/agent_interface/cli.py` calls `verdict.domains.ime.register()` before `parse_scenario()`.
+- Scenario `assert` with `text_inserted` or `autocorrect_applied` enters `src/verdict/scenario_engine/runner.py`.
+- The assertion registry selects the implementation in `src/verdict/domains/ime/assertions.py`.
 
 ## Sequence
-1. The runner creates the assertion and passes the run context.
-2. The assertion calls `driver.get_text(TEXT_FIELD)`.
-3. Android maps the selector through `_ui_object` and calls native `get_text(timeout=0)`.
-4. iOS parses its existing XML source. It keeps its empty-field and placeholder rules.
-5. The fake driver reads its configured node.
-6. `text_inserted` checks substring membership in the actual text.
-7. `autocorrect_applied` requires the corrected substring and rejects the original substring when supplied.
-8. The runner records the result or error in the timeline. Existing settling and scenario retry rules remain unchanged.
+1. The CLI lazy-loads `verdict.domains.ime` and registers IME actions and assertions once.
+2. The runner creates the assertion and passes the run context.
+3. The assertion calls `driver.get_text(TEXT_FIELD)`.
+4. Android maps the selector through `_ui_object` and calls native `get_text(timeout=0)`.
+5. iOS parses its existing XML source. It keeps its empty-field and placeholder rules.
+6. The fake driver reads its configured node.
+7. `text_inserted` checks substring membership in the actual text.
+8. `autocorrect_applied` requires the corrected substring and rejects the original substring when supplied.
+9. The runner records the result or error in the timeline. Existing settling and scenario retry rules remain unchanged.
 
 ## Key files
 | File | Role |
 | --- | --- |
+| `src/verdict/agent_interface/cli.py` | Lazy-loads `verdict.domains.ime` inside `execute_run()` |
 | `src/verdict/device_driver/base.py` | Defines the text-read contract |
 | `src/verdict/device_driver/android.py` | Reads native Android text and classifies read errors |
 | `src/verdict/device_driver/ios_appium.py` | Uses the existing iOS source parser |
@@ -37,6 +40,7 @@ It includes the actual field text, including Unicode and whitespace.
 | `src/verdict/scenario_engine/runner.py` | Records failures and connection blockers |
 
 ## Invariants
+- Importing `verdict.agent_interface.cli` does not import `verdict.domains.ime` until `execute_run()` runs; `verdict.domains.ime.register()` is idempotent.
 - Read text without normalization, trimming, or punctuation substitution.
 - Android field assertions never use hierarchy XML as a text fallback.
 - A missing field never passes, including when the expected substring is empty.

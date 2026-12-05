@@ -168,7 +168,7 @@ class AndroidUiautomator2Driver:
 
     def type_keys(self, text: str, interval_ms: int = 150) -> None:
         # One `adb shell input` call per character: a single long `input text`
-        # call races and drops characters (SmarType testing doc, caveat 1).
+        # call races and drops characters on Android.
         for command in key_input_commands(text):
             self._shell_input(command)
             self.sleep(interval_ms / 1000)
@@ -227,7 +227,7 @@ class AndroidUiautomator2Driver:
         """Select the input method `name` with `ime set`, then check it. See ADR-0010.
 
         `name` is an IME id, for example
-        `bha.keys.smartype.debug/bha.keys.smartype.FlorisImeService`. The
+        `com.example.keyboard.debug/com.example.keyboard.ExampleImeService`. The
         input method must be on (`ime list -s`). The driver does not turn it on.
         """
         wanted = _expand_ime_id(name)

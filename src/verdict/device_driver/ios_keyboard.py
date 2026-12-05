@@ -2,7 +2,7 @@
 
 A long press on the globe key ("Next keyboard") shows a table of the keyboards
 that are on. Each keyboard is a cell. The cell label is the keyboard name, and
-for some keyboards also a subtitle ("SmarType, English"). The first static
+for some keyboards also a subtitle ("Example Keyboard, English"). The first static
 text in the cell is the name only. The cell of the active keyboard has the
 `Selected` trait. Tested on iOS 26.
 """

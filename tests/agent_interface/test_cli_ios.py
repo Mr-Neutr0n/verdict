@@ -75,7 +75,7 @@ def test_android_is_the_default_platform(tmp_path, monkeypatch):
 
 def test_platform_ios_selects_the_ios_driver_and_closes_it(tmp_path, ios_calls):
     calls, driver = ios_calls
-    app = tmp_path / "SmarType.app"
+    app = tmp_path / "ExampleApp.app"
     app.mkdir()
     ipa = tmp_path / "Other.ipa"
     ipa.write_bytes(b"ipa")
@@ -92,7 +92,7 @@ def test_platform_ios_selects_the_ios_driver_and_closes_it(tmp_path, ios_calls):
             "--appium-url",
             "http://127.0.0.1:4800",
             "--app",
-            f"bha.keys.smartype={app}",
+            f"com.example.app={app}",
             "--app",
             f"com.example.other={ipa}",
             "-o",
@@ -108,7 +108,7 @@ def test_platform_ios_selects_the_ios_driver_and_closes_it(tmp_path, ios_calls):
             "appium_url": "http://127.0.0.1:4800",
             "capabilities": {},
             "app_paths": {
-                "bha.keys.smartype": str(app.resolve()),
+                "com.example.app": str(app.resolve()),
                 "com.example.other": str(ipa.resolve()),
             },
         }
@@ -116,7 +116,7 @@ def test_platform_ios_selects_the_ios_driver_and_closes_it(tmp_path, ios_calls):
     assert driver.closed == 1
 
 
-@pytest.mark.parametrize("raw", ["no-equals", "=/apps/A.app", "bha.keys.smartype="])
+@pytest.mark.parametrize("raw", ["no-equals", "=/apps/A.app", "com.example.app="])
 def test_malformed_app_is_rejected(tmp_path, ios_calls, raw):
     result = CliRunner().invoke(
         cli.main, ["run", str(_scenario(tmp_path)), "--platform", "ios", "--app", raw]
@@ -828,9 +828,9 @@ def test_doctor_reports_a_failed_ffmpeg_with_its_error(monkeypatch, outcome, exp
     ("name", "kind", "message"),
     [
         ("Missing.app", None, "does not exist"),
-        ("SmarType.ipa", "folder", "must be an .app folder or an .ipa file"),
-        ("SmarType.app", "file", "must be an .app folder or an .ipa file"),
-        ("SmarType.zip", "file", "must be an .app folder or an .ipa file"),
+        ("ExampleApp.ipa", "folder", "must be an .app folder or an .ipa file"),
+        ("ExampleApp.app", "file", "must be an .app folder or an .ipa file"),
+        ("ExampleApp.zip", "file", "must be an .app folder or an .ipa file"),
     ],
 )
 def test_bad_app_path_is_a_usage_error_before_the_driver_is_made(
@@ -843,7 +843,7 @@ def test_bad_app_path_is_a_usage_error_before_the_driver_is_made(
         app.write_text("x")
     result = CliRunner().invoke(
         cli.main,
-        ["run", str(_scenario(tmp_path)), "--platform", "ios", "--app", f"bha.keys.smartype={app}"],
+        ["run", str(_scenario(tmp_path)), "--platform", "ios", "--app", f"com.example.app={app}"],
     )
     assert result.exit_code == 2, result.output
     assert message in result.output

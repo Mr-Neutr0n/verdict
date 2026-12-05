@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Records the major design decisions behind the [Agentic Mobile Testing Platform architecture](../agentic-testing-platform-architecture.md) (frozen v1.0). New ADRs are added only when
+Records the major design decisions behind the [Agentic Mobile Testing Platform architecture](../architecture.md) (frozen v1.0). New ADRs are added only when
 implementation surfaces a genuine architectural flaw in a frozen decision — not simply because an
 alternative design would also work.
 

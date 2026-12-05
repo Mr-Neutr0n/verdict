@@ -14,7 +14,7 @@ from verdict.scenario_engine.schema import (
     StepSpec,
 )
 
-SMARTYPE_IME = "bha.keys.smartype.debug/bha.keys.smartype.FlorisImeService"
+EXAMPLE_IME = "com.example.keyboard.debug/com.example.keyboard.ExampleImeService"
 
 
 def _run(driver: FakeDeviceDriver, **step_fields):
@@ -40,13 +40,13 @@ def test_select_keyboard_rejects_an_unknown_platform():
 
 
 def test_for_platform_selects_the_keyboard_of_the_platform():
-    step = StepSpec(action="select_keyboard", keyboard={"android": SMARTYPE_IME, "ios": "SmarType"})
-    assert step.for_platform(Platform.IOS).keyboard == "SmarType"
-    assert step.for_platform(Platform.ANDROID).keyboard == SMARTYPE_IME
+    step = StepSpec(action="select_keyboard", keyboard={"android": EXAMPLE_IME, "ios": "Example Keyboard"})
+    assert step.for_platform(Platform.IOS).keyboard == "Example Keyboard"
+    assert step.for_platform(Platform.ANDROID).keyboard == EXAMPLE_IME
 
 
 def test_for_platform_fails_without_a_keyboard_for_the_platform():
-    step = StepSpec(action="select_keyboard", keyboard={"ios": "SmarType"})
+    step = StepSpec(action="select_keyboard", keyboard={"ios": "Example Keyboard"})
     with pytest.raises(MissingPlatformValueError, match="no keyboard for platform 'android' \\(it has: ios\\)"):
         step.for_platform(Platform.ANDROID)
 
@@ -58,11 +58,11 @@ def test_a_missing_selector_is_also_a_missing_platform_value():
 def test_for_platform_resolves_the_selector_and_the_keyboard_together():
     step = StepSpec(
         action="select_keyboard",
-        keyboard={"ios": "SmarType"},
+        keyboard={"ios": "Example Keyboard"},
         selector={"ios": {"resource_id": "keyboard_view"}},
     )
     resolved = step.for_platform(Platform.IOS)
-    assert resolved.keyboard == "SmarType"
+    assert resolved.keyboard == "Example Keyboard"
     assert resolved.selector is not None and resolved.selector.resource_id == "keyboard_view"
 
 
@@ -73,17 +73,17 @@ def test_parser_reads_a_per_platform_keyboard(tmp_path):
         "steps:\n"
         "  - action: select_keyboard\n"
         "    keyboard:\n"
-        f"      android: {SMARTYPE_IME}\n"
-        "      ios: SmarType\n"
+        f"      android: {EXAMPLE_IME}\n"
+        "      ios: Example Keyboard\n"
         "    selector: {resource_id: keyboard_view}\n"
     )
     step = parse_scenario(path).steps[0]
-    assert step.keyboard == {Platform.ANDROID: SMARTYPE_IME, Platform.IOS: "SmarType"}
+    assert step.keyboard == {Platform.ANDROID: EXAMPLE_IME, Platform.IOS: "Example Keyboard"}
 
 
 def test_runner_selects_the_keyboard_of_the_driver_platform(tmp_path):
     driver = FakeDeviceDriver(platform=Platform.IOS, evidence_dir=tmp_path)
-    result = _run(driver, keyboard={"android": SMARTYPE_IME, "ios": "Emoji"})
+    result = _run(driver, keyboard={"android": EXAMPLE_IME, "ios": "Emoji"})
     assert result.passed
     assert driver.selected_keyboards == ["Emoji"]
     assert driver.active_keyboard == "Emoji"
@@ -92,7 +92,7 @@ def test_runner_selects_the_keyboard_of_the_driver_platform(tmp_path):
 def test_runner_waits_for_the_selector_after_the_switch(tmp_path):
     driver = FakeDeviceDriver(evidence_dir=tmp_path)
     driver.set_hierarchy(UiNode(resource_id="keyboard_view"))
-    result = _run(driver, keyboard=SMARTYPE_IME, selector={"resource_id": "keyboard_view"})
+    result = _run(driver, keyboard=EXAMPLE_IME, selector={"resource_id": "keyboard_view"})
     assert result.passed
     assert result.timeline.events[0].assertion_results[0].passed
 
@@ -100,21 +100,21 @@ def test_runner_waits_for_the_selector_after_the_switch(tmp_path):
 def test_runner_fails_when_the_selector_does_not_show(tmp_path):
     driver = FakeDeviceDriver(evidence_dir=tmp_path)
     driver.set_hierarchy(UiNode(resource_id="other"))
-    result = _run(driver, keyboard=SMARTYPE_IME, selector={"resource_id": "keyboard_view"}, timeout_ms=10)
+    result = _run(driver, keyboard=EXAMPLE_IME, selector={"resource_id": "keyboard_view"}, timeout_ms=10)
     assert not result.passed
     assert result.timeline.events[0].error.startswith("timed out: select_keyboard")
 
 
 def test_runner_fails_when_the_driver_cannot_select_the_keyboard(tmp_path):
     driver = FakeDeviceDriver(evidence_dir=tmp_path, available_keyboards={"English (US)"})
-    result = _run(driver, keyboard="SmarType")
+    result = _run(driver, keyboard="Example Keyboard")
     assert not result.passed
-    assert result.timeline.events[0].error == "select_keyboard: no keyboard 'SmarType'"
+    assert result.timeline.events[0].error == "select_keyboard: no keyboard 'Example Keyboard'"
 
 
 def test_runner_fails_without_a_keyboard_for_the_platform(tmp_path):
     driver = FakeDeviceDriver(evidence_dir=tmp_path)
-    result = _run(driver, keyboard={"ios": "SmarType"})
+    result = _run(driver, keyboard={"ios": "Example Keyboard"})
     assert not result.passed
     assert "no keyboard for platform 'android'" in result.timeline.events[0].error
     assert driver.selected_keyboards == []
@@ -129,6 +129,6 @@ class _NoKeyboardDriver(FakeDeviceDriver):
 
 def test_runner_fails_clearly_when_the_driver_has_no_keyboard_capability(tmp_path):
     driver = _NoKeyboardDriver(evidence_dir=tmp_path)
-    result = _run(driver, keyboard="SmarType")
+    result = _run(driver, keyboard="Example Keyboard")
     assert not result.passed
     assert result.timeline.events[0].error == "select_keyboard: the android driver cannot select a keyboard"

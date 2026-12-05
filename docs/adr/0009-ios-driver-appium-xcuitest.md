@@ -4,7 +4,7 @@
 Accepted
 
 ## Context
-The owner wants agents to test the iOS app on a real iPhone, not only on Android. Verdict has
+Agents need to test iOS apps on a real iPhone or Simulator, not only Android apps. Verdict has
 one driver now: `AndroidUiautomator2Driver`. Only `device_driver/` knows the platform
 (ADR-0005, ADR-0007). Thus an iOS driver must implement the same `DeviceDriver` composition:
 `InputDriver`, `AppLifecycleDriver`, and `DiagnosticsDriver`.
@@ -13,7 +13,7 @@ The frozen architecture already selects Appium's XCUITest driver for iOS (archit
 §3.9 accommodates an iOS driver but schedules it for Phase 4. ADR-0002 rejects Appium for
 Android only. It does not apply to iOS.
 
-The owner asked to start the iOS driver now. Thus the iOS driver moves ahead of its Phase 4
+Real-device iOS coverage is needed now, so the iOS driver moves ahead of its Phase 4
 slot.
 
 ## Decision

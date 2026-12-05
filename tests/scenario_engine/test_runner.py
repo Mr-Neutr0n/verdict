@@ -22,7 +22,7 @@ class _FailAssertion:
 def _happy_path_spec(**overrides) -> ScenarioSpec:
     steps = [
         StepSpec(action="install", path="/tmp/app.apk"),
-        StepSpec(action="launch", package="bha.keys.smartype.debug"),
+        StepSpec(action="launch", package="com.example.app"),
         StepSpec(action="tap", selector={"resource_id": "text_field"}),
         StepSpec(action="type_text", text="I recieve"),
         StepSpec(action="wait_for", selector={"description": "ai_suggestion_chip"}, timeout_ms=2000),
@@ -56,7 +56,7 @@ def test_run_scenario_happy_path_passes():
     assert len(result.timeline.events) == 6
     assert all(event.passed for event in result.timeline.events)
     assert driver.installed_packages == {"/tmp/app.apk"}
-    assert driver.current_package == "bha.keys.smartype.debug"
+    assert driver.current_package == "com.example.app"
     assert driver.typed_text == ["I recieve"]
 
 

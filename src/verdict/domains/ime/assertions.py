@@ -1,4 +1,4 @@
-"""SmarType/IME-specific assertions. See docs/architecture.md §6.3, §3.8."""
+"""IME-specific assertions. See docs/architecture.md §6.3, §3.8."""
 
 from __future__ import annotations
 
