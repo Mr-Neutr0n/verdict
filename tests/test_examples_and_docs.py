@@ -253,6 +253,15 @@ def test_readme_has_quickstart_sections_honest_roadmap_and_valid_links() -> None
     assert any("mcp" in row for row in roadmap_rows)
     assert any("performance" in row or "regression" in row for row in roadmap_rows)
 
+    quickstart_section = readme_text.split("## 2-minute quickstart", 1)[1].split(
+        "\n## ",
+        1,
+    )[0]
+    assert "git clone https://github.com/divydvd/verdict.git" in quickstart_section
+    assert quickstart_section.index("git clone") < quickstart_section.index(
+        "verdict run examples/android_smoke.yaml",
+    )
+
     baseline_section = readme_text.split("## Android baseline and restore", 1)[1].split(
         "\n## ",
         1,
@@ -299,7 +308,13 @@ def test_readme_yaml_and_cli_examples_match_live_interfaces() -> None:
             if not line:
                 continue
             if line.startswith(("verdict ", "uvx --from verdict-mobile verdict")):
-                _assert_valid_verdict_cli_tokens(shlex.split(line))
+                cli_tokens = shlex.split(line)
+                _assert_valid_verdict_cli_tokens(cli_tokens)
+                if "examples/ios_smoke.yaml" in cli_tokens:
+                    assert "--app" not in cli_tokens, (
+                        "ios_smoke.yaml runs com.apple.Preferences without clear_data; "
+                        "--app with a placeholder path fails _parse_app before driver creation"
+                    )
                 verdict_commands_checked += 1
 
     assert verdict_commands_checked >= 5, "Expected at least 5 verdict CLI examples in README.md"

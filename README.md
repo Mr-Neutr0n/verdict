@@ -29,14 +29,20 @@ pip install "verdict-mobile[ios]"
 
 ## 2-minute quickstart
 
-1. Connect an unlocked Android phone with USB debugging enabled (or start an Android emulator).
-2. Run the built-in Android Settings smoke scenario from [`examples/android_smoke.yaml`](examples/android_smoke.yaml):
+1. Clone this repository so the bundled `examples/` scenarios and `docs/assets/demo.tape` script are in your working folder:
+
+```bash
+git clone https://github.com/divydvd/verdict.git
+cd verdict
+```
+
+2. Connect an unlocked Android phone with USB debugging enabled (or start an Android emulator), and run [`examples/android_smoke.yaml`](examples/android_smoke.yaml):
 
 ```bash
 verdict run examples/android_smoke.yaml --output-dir verdict-report
 ```
 
-3. Open `verdict-report/report.html` (or read `verdict-report/report.md` and `verdict-report/report.json`) to inspect step timings, assertions, and evidence. To record a terminal demo GIF with Charmbracelet `vhs`, run `vhs docs/assets/demo.tape` (see [`docs/assets/demo.tape`](docs/assets/demo.tape)).
+3. Open `verdict-report/report.html` (or read `verdict-report/report.md` and `verdict-report/report.json`) to inspect step timings, assertions, and evidence. To record a terminal demo GIF with Charmbracelet `vhs` from this repository checkout, run `vhs docs/assets/demo.tape` (see [`docs/assets/demo.tape`](docs/assets/demo.tape)).
 4. On macOS with Appium and an iPhone or Simulator, check your host and run [`examples/ios_smoke.yaml`](examples/ios_smoke.yaml):
 
 ```bash
@@ -179,13 +185,12 @@ Run a scenario on iOS:
 
 ```bash
 verdict run examples/ios_smoke.yaml --platform ios --device UDID \
-  --app com.example.app=/path/to/Example.app \
   --capabilities-file ~/.verdict/ios-capabilities.json
 ```
 
 - `--platform` defaults to `android`. Set `--platform ios` and pass the iPhone or Simulator UDID to `--device` (`-s`).
 - `--appium-url` sets the Appium server URL (default `http://127.0.0.1:4723`).
-- `--app BUNDLE_ID=PATH` supplies an `.app` directory or `.ipa` archive on your Mac when a scenario uses `clear_data`. You may pass `--app` multiple times.
+- `--app BUNDLE_ID=PATH` (for example `--app com.example.app=/path/to/Example.app`) supplies an existing `.app` directory or `.ipa` archive on your Mac when a scenario uses `clear_data`. You may pass `--app` multiple times.
 - `--capability KEY=VALUE` sets one Appium capability. Verdict parses `true`, `false`, `null`, integers (`8100`), JSON objects, and JSON arrays; floats (such as `17.4`) and known string keys (`platformVersion`, `xcodeOrgId`, `xcodeSigningId`, `udid`, `bundleId`, `updatedWDABundleId`, `xcodeConfigFile`, `webDriverAgentUrl`) stay strings. Non-finite values (`Infinity`, `NaN`) exit `2`.
 - `--capabilities-file PATH` loads a JSON object of capabilities; `--capability` overrides keys from the file.
 - `--app`, `--capability`, and `--capabilities-file` apply only to `--platform ios` and raise a usage error on Android.
