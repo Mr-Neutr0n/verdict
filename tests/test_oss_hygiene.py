@@ -126,3 +126,43 @@ def test_funding_and_github_templates_are_valid() -> None:
     pr_template = (REPO_ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8")
     assert "## Summary" in pr_template
     assert "## Test Plan" in pr_template
+
+
+def test_ci_workflow_runs_ruff_mypy_and_pytest_matrix() -> None:
+    ci = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    assert isinstance(ci, dict)
+    assert ci["permissions"] == {"contents": "read"}
+    triggers = ci["on"]
+    assert triggers["push"]["branches"] == ["main"]
+    assert "pull_request" in triggers
+
+    job = ci["jobs"]["test"]
+    assert job["strategy"]["matrix"]["python-version"] == ["3.11", "3.12", "3.13"]
+    run_commands = "\n".join(step.get("run", "") for step in job["steps"] if isinstance(step, dict))
+    assert "ruff check ." in run_commands
+    assert "mypy src" in run_commands
+    assert "pytest -q" in run_commands
+
+
+def test_release_workflow_uses_pypi_trusted_publishing_and_tag_guard() -> None:
+    rel = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    )
+    assert isinstance(rel, dict)
+    assert rel["permissions"] == {"contents": "read"}
+    assert rel["on"] == {"push": {"tags": ["v*"]}}
+
+    build_job = rel["jobs"]["build"]
+    build_commands = "\n".join(
+        step.get("run", "") for step in build_job["steps"] if isinstance(step, dict)
+    )
+    assert "pyproject.toml" in build_commands
+    assert "GITHUB_REF_NAME" in build_commands
+    assert "python -m build" in build_commands
+
+    publish_job = rel["jobs"]["publish"]
+    assert publish_job["needs"] == "build"
+    assert publish_job["environment"] == {"name": "pypi", "url": "https://pypi.org/p/verdict-mobile"}
+    assert publish_job["permissions"] == {"id-token": "write", "contents": "read"}
+    uses = [step.get("uses", "") for step in publish_job["steps"] if isinstance(step, dict)]
+    assert any(u.startswith("pypa/gh-action-pypi-publish@") for u in uses)
