@@ -270,3 +270,54 @@ def test_readme_yaml_and_cli_examples_match_live_interfaces() -> None:
                 verdict_commands_checked += 1
 
     assert verdict_commands_checked >= 5, "Expected at least 5 verdict CLI examples in README.md"
+
+
+_VHS_LINE_RE = re.compile(
+    r"^(?:"
+    r"Output\s+\S+"
+    r"|Require\s+\S+"
+    r"|Set\s+(?:Shell|FontSize|Width|Height|Padding|TypingSpeed|Theme|Framerate|PlaybackSpeed)\s+.+"
+    r"|Type\s+\"[^\"]+\""
+    r"|Enter"
+    r"|Sleep\s+\d+(?:\.\d+)?(?:ms|s)"
+    r")$"
+)
+
+
+def test_demo_tape_uses_valid_vhs_directives_and_cli_commands() -> None:
+    tape_path = REPO_ROOT / "docs/assets/demo.tape"
+    tape_text = tape_path.read_text(encoding="utf-8")
+
+    lowered = tape_text.lower()
+    for forbidden in FORBIDDEN_INTERNAL_TOKENS:
+        assert forbidden not in lowered, f"Found forbidden token {forbidden!r} in {tape_path}"
+
+    directives: list[str] = []
+    typed_commands: list[str] = []
+    for lineno, raw_line in enumerate(tape_text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        assert _VHS_LINE_RE.match(line), f"Invalid VHS directive at line {lineno}: {raw_line!r}"
+        directives.append(line)
+        if line.startswith('Type "') and line.endswith('"'):
+            typed_commands.append(line[len('Type "') : -1])
+
+    assert "Output docs/assets/demo.gif" in directives
+    assert "Require verdict" in directives
+    assert "verdict --help" in typed_commands
+    assert "cat examples/android_smoke.yaml" in typed_commands
+    assert any(cmd.startswith("verdict run examples/android_smoke.yaml") for cmd in typed_commands)
+
+    for cmd in typed_commands:
+        tokens = shlex.split(cmd)
+        if tokens and tokens[0] == "cat":
+            for arg in tokens[1:]:
+                if not arg.startswith("-"):
+                    assert (REPO_ROOT / arg).is_file(), f"Missing file referenced in tape: {arg!r}"
+        elif tokens and tokens[0] == "verdict":
+            _assert_valid_verdict_cli_tokens(tokens)
+            if len(tokens) >= 3 and tokens[1] == "run":
+                assert (REPO_ROOT / tokens[2]).is_file(), (
+                    f"Missing scenario referenced in tape: {tokens[2]!r}"
+                )

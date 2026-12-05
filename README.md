@@ -36,7 +36,7 @@ pip install "verdict-mobile[ios]"
 verdict run examples/android_smoke.yaml --output-dir verdict-report
 ```
 
-3. Open `verdict-report/report.html` (or read `verdict-report/report.md` and `verdict-report/report.json`) to inspect step timings, assertions, and evidence.
+3. Open `verdict-report/report.html` (or read `verdict-report/report.md` and `verdict-report/report.json`) to inspect step timings, assertions, and evidence. To record a terminal demo GIF with Charmbracelet `vhs`, run `vhs docs/assets/demo.tape` (see [`docs/assets/demo.tape`](docs/assets/demo.tape)).
 4. On macOS with Appium and an iPhone or Simulator, check your host and run [`examples/ios_smoke.yaml`](examples/ios_smoke.yaml):
 
 ```bash
