@@ -453,5 +453,3 @@ def test_cli_baseline_and_restore_allow_emulator(tmp_path, monkeypatch):
         ["restore", TARGET, "--dir", str(legacy_dir), "--result", "PASS", "--allow-emulator"],
     )
     assert forced_restore.exit_code == 0, forced_restore.output
-
-

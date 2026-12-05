@@ -314,5 +314,3 @@ def test_generate_preserves_existing_assets_and_hardlinks_outside_cwd(tmp_path):
         "1-shot.png",
         "2-linked.log",
     ]
-
-
