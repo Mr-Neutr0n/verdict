@@ -75,6 +75,22 @@ def test_preflight_passes_for_one_unlocked_phone():
     preflight(FakePhone(), "R5CX")
 
 
+def test_preflight_allows_emulator_when_enabled():
+    phone = FakePhone(devices_list=[("emulator-5554", "device")])
+    preflight(phone, None, allow_emulator=True)
+
+
+def test_take_baseline_persists_allow_emulator_and_defaults_false(folder):
+    phone = FakePhone(devices_list=[("emulator-5554", "device")])
+    baseline = take_baseline(phone, TARGET, PLAY, folder, allow_emulator=True)
+    assert baseline.allow_emulator is True
+    saved = json.loads((folder / BASELINE_FILE).read_text())
+    assert saved["allow_emulator"] is True
+    del saved["allow_emulator"]
+    legacy = Baseline.model_validate(saved)
+    assert legacy.allow_emulator is False
+
+
 def test_baseline_records_everything_and_switches_keyboard(folder):
     phone = FakePhone()
     baseline = take_baseline(phone, TARGET, PLAY, folder)
@@ -120,7 +136,7 @@ def test_baseline_reads_before_it_changes_the_phone(folder):
 def test_baseline_enables_a_keyboard_when_no_other_is_enabled(folder):
     phone = FakePhone()
     phone.secure["enabled_input_methods"] = TARGET_IME
-    phone.all_imes = [f"{PLAY}/bha.keys.smartype.FlorisImeService", TARGET_IME, SAMSUNG]
+    phone.all_imes = [f"{PLAY}/com.example.keyboard.ExampleImeService", TARGET_IME, SAMSUNG]
     baseline = take_baseline(phone, TARGET, PLAY, folder)
     assert baseline.ime_enabled_by_verdict == SAMSUNG
     assert phone.secure["default_input_method"] == SAMSUNG

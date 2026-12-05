@@ -8,10 +8,10 @@ from verdict.scenario_engine.parser import parse_scenario
 SCENARIO_YAML = """
 name: ai_suggestion_appears_after_typo
 covers:
-  - "app/src/main/kotlin/bha/keys/smartype/ime/nlp/**"
+  - "app/src/main/kotlin/com/example/keyboard/ime/nlp/**"
 tags: [smoke, ai_suggestions]
 variables:
-  target_app: bha.keys.smartype.debug
+  target_app: com.example.keyboard.debug
 steps:
   - action: install
     path: ${apk_path}
@@ -46,7 +46,7 @@ def test_parse_scenario_substitutes_variables(tmp_path: Path):
 
     assert spec.name == "ai_suggestion_appears_after_typo"
     assert spec.steps[0].path == "/tmp/app.apk"
-    assert spec.steps[1].package == "bha.keys.smartype.debug"
+    assert spec.steps[1].package == "com.example.keyboard.debug"
     assert spec.retries.max_attempts == 2
     assert spec.evidence.always == ["screenshot"]
     assert spec.steps[6].args == {"ms": 500}

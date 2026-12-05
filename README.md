@@ -5,7 +5,7 @@ scenarios, collects evidence, verifies behaviour (deterministically and, where g
 via an LLM), and produces reports — exposed through a CLI and an MCP server so AI coding agents
 (Claude Code, Codex, Gemini CLI) can drive it directly.
 
-Built first for [SmarType](https://github.com/) (an Android IME), designed to generalize beyond it.
+Built first for Android and iOS keyboard testing, and designed to generalize to any mobile app.
 
 ## Status
 
@@ -21,15 +21,15 @@ is in progress on `phase-1/core-execution-substrate` per [`docs/implementation-p
 ## Device-test baseline
 
 `verdict baseline` records a phone's state before a device test of one Android package. It
-replaces the manual adb steps of a pretest baseline (for example, step 3 of SmarType's
-`smartype-device-test` skill).
+replaces manual `adb` backup and snapshot steps before running a candidate APK.
 
 ```bash
-verdict baseline bha.keys.smartype.debug --packages-prefix bha.keys.smartype --dir "$EVIDENCE"
+verdict baseline com.example.keyboard.debug --packages-prefix com.example.keyboard --dir "$EVIDENCE" [--allow-emulator]
 ```
 
-- It requires exactly one unlocked physical phone, user 0, and a private `--dir` (mode 700,
-  outside any git work tree, with no old `baseline.json`).
+- By default it requires one unlocked physical phone, user 0, and a private `--dir` (mode 700,
+  outside any git work tree, with no old `baseline.json`). Pass `--allow-emulator` to allow an
+  `emulator-*` target.
 - It records the package versions, the pretest APK (pulled, with its SHA-256), the keyboard and
   display settings, and an app-data tar with per-file checksums (by `run-as`, so a debuggable app).
 - If the package is the default keyboard, it selects another keyboard that is not in the package
@@ -37,10 +37,10 @@ verdict baseline bha.keys.smartype.debug --packages-prefix bha.keys.smartype --d
 - Exit 0: saved. Exit 2: `BLOCKED: <reason>`. The phone is unchanged, or its keyboard is set back.
 - It prints names, versions, settings, and counts. It never prints app data.
 
-After the test, `verdict restore` puts the phone back (step 7 of the same skill):
+After the test, `verdict restore` puts the phone back:
 
 ```bash
-verdict restore bha.keys.smartype.debug --dir "$EVIDENCE" --result PASS|FAIL|BLOCKED [--keep-backup]
+verdict restore com.example.keyboard.debug --dir "$EVIDENCE" --result PASS|FAIL|BLOCKED [--keep-backup] [--allow-emulator]
 ```
 
 1. Keyboard: it selects the baseline keyboard. If that is the package, it selects another
@@ -88,7 +88,7 @@ verdict doctor ios [--device UDID] [--appium-url http://127.0.0.1:4723] \
 Run a scenario on iOS:
 
 ```bash
-verdict run scenario.yaml --platform ios --device UDID --app bha.keys.smartype=/path/SmarType.app
+verdict run scenario.yaml --platform ios --device UDID --app com.example.app=/path/ExampleApp.app
 ```
 
 - `--platform` is `android` by default. On iOS, `--device` is the UDID of the iPhone or the
@@ -108,7 +108,7 @@ verdict run scenario.yaml --platform ios --device UDID --app bha.keys.smartype=/
   installed). Exit 3: SKIPPED (the scenario does not support the platform; the reason is printed).
 - `verdict baseline` and `verdict restore` are for Android only.
 
-Select a keyboard (for example SmarType) with the `select_keyboard` step (see
+Select a keyboard (for example a custom input method) with the `select_keyboard` step (see
 [ADR-0010](docs/adr/0010-keyboard-selection-capability.md)):
 
 ```yaml
@@ -116,13 +116,13 @@ Select a keyboard (for example SmarType) with the `select_keyboard` step (see
   selector: {resource_id: "text_field"}
 - action: select_keyboard
   keyboard:
-    android: "bha.keys.smartype.debug/bha.keys.smartype.FlorisImeService"
-    ios: "SmarType"
+    android: "com.example.keyboard.debug/com.example.keyboard.ExampleImeService"
+    ios: "Example Keyboard"
   selector: {resource_id: "keyboard_view"}
 ```
 
 - On iOS, `keyboard` is the name in the globe-key list, for example `English (US)` or `Emoji`.
-  If the list shows a second line ("SmarType, English"), give the first line or the full label.
+  If the list shows a second line ("Example Keyboard, English"), give the first line or the full label.
   On Android, `keyboard` is the IME id.
 - Before the run, turn the keyboard on one time: on iOS in Settings > General > Keyboard >
   Keyboards, on Android with `adb shell ime enable IME_ID`. Verdict does not turn it on.
@@ -130,7 +130,10 @@ Select a keyboard (for example SmarType) with the `select_keyboard` step (see
   the name, and then opens the list again to check that the name is selected.
 - The step fails with a clear error when the keyboard is not in the list or does not become
   active. With `selector`, the step also waits up to `timeout_ms` for that element.
-- The SmarType element names are in [the IME selector contract](docs/ime-selector-contract.md).
+- The IME element names are in [the IME selector contract](docs/ime-selector-contract.md).
+- `verdict run` writes `report.json`, `report.md`, and `report.html` into `--output-dir` and
+  copies local screenshots, hierarchies, logs, and recordings into `assets/` with relative paths
+  so the report folder stays portable.
 
 ## Development
 

@@ -24,7 +24,7 @@ None known.
 - The architecture and the module limits: `docs/architecture.md` and `docs/adr/`.
 
 ## iOS device tests
-The owner's Mac has Xcode, Appium 3 with the `xcuitest` driver, and `ffmpeg`. The README section "iOS device tests" gives all the options.
+iOS device tests require macOS with Xcode, Appium 3 with the `xcuitest` driver, and `ffmpeg`. The README section "iOS device tests" gives all the options.
 1. Install the iOS extra once: `.venv/bin/pip install -e '.[dev,ios]'`.
 2. Start the Appium server as a background process: `appium`. It listens at `http://127.0.0.1:4723`.
 3. Check the setup: `.venv/bin/verdict doctor ios --capabilities-file ~/.verdict/ios-capabilities.json`. Exit 0 means ready. The output gives the iPhone UDID. Appium needs a USB cable; an iPhone on Wi-Fi only gives a FAIL.

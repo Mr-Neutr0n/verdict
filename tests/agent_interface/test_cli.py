@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -8,6 +10,8 @@ from verdict.agent_interface import cli
 from verdict.assertions.base import assertion_registry
 from verdict.core.models import AssertionResult, UiNode
 from verdict.device_driver.fake import FakeDeviceDriver
+from verdict.scenario_engine import runner as scenario_runner
+from verdict.scenario_engine import schema as scenario_schema
 
 
 class _PassAssertion:
@@ -19,12 +23,18 @@ class _PassAssertion:
 
 @pytest.fixture(autouse=True)
 def _isolated_assertion_registry():
-    backup = dict(assertion_registry._factories)
+    assertions_backup = dict(assertion_registry._factories)
+    actions_backup = dict(scenario_runner._ACTIONS)
+    fields_backup = dict(scenario_schema._REQUIRED_FIELDS)
     try:
         yield
     finally:
         assertion_registry._factories.clear()
-        assertion_registry._factories.update(backup)
+        assertion_registry._factories.update(assertions_backup)
+        scenario_runner._ACTIONS.clear()
+        scenario_runner._ACTIONS.update(actions_backup)
+        scenario_schema._REQUIRED_FIELDS.clear()
+        scenario_schema._REQUIRED_FIELDS.update(fields_backup)
 
 
 def _write_scenario(tmp_path: Path, **overrides) -> Path:
@@ -136,14 +146,14 @@ def test_run_command_parses_variables(tmp_path, monkeypatch):
             "run",
             str(path),
             "-e",
-            "target_app=bha.keys.smartype.debug",
+            "target_app=com.example.app",
             "--output-dir",
             str(output_dir),
         ],
     )
 
     assert result.exit_code == 0
-    assert driver.current_package == "bha.keys.smartype.debug"
+    assert driver.current_package == "com.example.app"
 
 
 def test_run_command_rejects_malformed_variable(tmp_path):
@@ -174,7 +184,7 @@ def test_baseline_command_exits_2_when_blocked(tmp_path, monkeypatch):
     phone = FakePhone(devices_list=[])
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["baseline", "bha.keys.smartype.debug", "--dir", str(tmp_path / "e")]
+        cli.main, ["baseline", "com.example.keyboard.debug", "--dir", str(tmp_path / "e")]
     )
     assert result.exit_code == 2
     assert "BLOCKED: no phone is connected" in result.output
@@ -195,7 +205,7 @@ def test_restore_command_prints_table_and_deletes_backups(tmp_path, monkeypatch)
     phone, folder = _baseline_and_test(tmp_path)
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["restore", "bha.keys.smartype.debug", "--dir", str(folder), "--result", "FAIL"]
+        cli.main, ["restore", "com.example.keyboard.debug", "--dir", str(folder), "--result", "FAIL"]
     )
     assert result.exit_code == 0, result.output
     assert "| item | baseline | final | equal |" in result.output
@@ -210,7 +220,7 @@ def test_restore_command_exits_1_and_keeps_backups_on_a_difference(tmp_path, mon
     phone.builds[b"pretest-apk"] = (100, "something-else")
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["restore", "bha.keys.smartype.debug", "--dir", str(folder), "--result", "FAIL"]
+        cli.main, ["restore", "com.example.keyboard.debug", "--dir", str(folder), "--result", "FAIL"]
     )
     assert result.exit_code == 1, result.output
     assert "| no |" in result.output
@@ -222,10 +232,11 @@ def test_restore_command_blocks_when_adb_fails(tmp_path, monkeypatch):
     phone.fail_on = {"tar -xf"}
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["restore", "bha.keys.smartype.debug", "--dir", str(folder), "--result", "PASS"]
+        cli.main, ["restore", "com.example.keyboard.debug", "--dir", str(folder), "--result", "PASS"]
     )
     assert result.exit_code == 2
-    assert "BLOCKED: the restore stopped" in result.output
+    assert "BLOCKED: the restore stopped; finish recovery manually:" in result.output
+    assert "skill" not in result.output.lower()
 
 
 def test_restore_command_reports_apk_probe_failure_and_keeps_backups(tmp_path, monkeypatch):
@@ -246,7 +257,7 @@ def test_restore_command_reports_apk_probe_failure_and_keeps_backups(tmp_path, m
     monkeypatch.setattr(phone, "pull", interrupted_pull)
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["restore", "bha.keys.smartype.debug", "--dir", str(folder), "--result", "FAIL"]
+        cli.main, ["restore", "com.example.keyboard.debug", "--dir", str(folder), "--result", "FAIL"]
     )
     assert result.exit_code == 2, result.output
     assert "BLOCKED: the restore stopped" in result.output
@@ -267,7 +278,7 @@ def test_restore_command_blocks_when_adb_fails_in_the_preflight(tmp_path, monkey
     phone.devices = broken_devices
     monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
     result = CliRunner().invoke(
-        cli.main, ["restore", "bha.keys.smartype.debug", "--dir", str(folder), "--result", "FAIL"]
+        cli.main, ["restore", "com.example.keyboard.debug", "--dir", str(folder), "--result", "FAIL"]
     )
     assert result.exit_code == 2, result.output
     assert "BLOCKED: the preflight check failed" in result.output
@@ -311,7 +322,7 @@ def test_run_command_writes_the_report_when_a_hierarchy_assertion_is_blocked(tmp
     scenario_path = _write_scenario(
         tmp_path,
         steps=[
-            {"action": "launch", "package": "bha.keys.smartype.debug"},
+            {"action": "launch", "package": "com.example.keyboard.debug"},
             {"action": "assert", "assertion": "keyboard_visible"},
         ],
     )
@@ -328,3 +339,117 @@ def test_run_command_writes_the_report_when_a_hierarchy_assertion_is_blocked(tmp
     assert [event["passed"] for event in events] == [True, False]
     assert events[1]["error"].startswith("BLOCKED: the device connection failed: HTTPError")
     assert "**Result:** BLOCKED" in (out / "report.md").read_text()
+
+
+def test_importing_cli_does_not_import_ime_domain():
+    code = "import sys, verdict.agent_interface.cli; assert 'verdict.domains.ime' not in sys.modules"
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_execute_run_lazy_loads_ime_domain(tmp_path):
+    assertion_registry._factories.pop("keyboard_visible", None)
+    scenario_runner._ACTIONS.pop("trigger_autocorrect", None)
+    scenario_schema._REQUIRED_FIELDS.pop("trigger_autocorrect", None)
+    spec = {
+        "name": "ime-lazy-load",
+        "steps": [
+            {"action": "trigger_autocorrect"},
+            {"action": "assert", "assertion": "keyboard_visible"},
+        ],
+    }
+    scenario_path = tmp_path / "ime.yaml"
+    scenario_path.write_text(yaml.safe_dump(spec))
+    driver = FakeDeviceDriver()
+    driver.set_hierarchy(UiNode(resource_id="keyboard_view", visible=True))
+
+    result = cli.execute_run(
+        scenario_path,
+        {},
+        tmp_path / "out",
+        ("json",),
+        device=None,
+        driver_factory=lambda serial: driver,
+    )
+
+    assert result.passed is True
+
+
+def test_cli_baseline_and_restore_allow_emulator(tmp_path, monkeypatch):
+    import json
+
+    from tests.device_state.fake_adb import PLAY, TARGET, FakePhone
+
+    phone = FakePhone(devices_list=[("emulator-5554", "device")])
+    monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: phone)
+    runner = CliRunner()
+
+    blocked_dir = tmp_path / "blocked"
+    blocked = runner.invoke(
+        cli.main, ["baseline", TARGET, "--dir", str(blocked_dir), "--packages-prefix", PLAY]
+    )
+    assert blocked.exit_code == 2
+    assert "BLOCKED:" in blocked.output
+    assert "emulator" in blocked.output
+
+    emu_dir = tmp_path / "emu"
+    ok_baseline = runner.invoke(
+        cli.main,
+        [
+            "baseline",
+            TARGET,
+            "--dir",
+            str(emu_dir),
+            "--packages-prefix",
+            PLAY,
+            "--allow-emulator",
+        ],
+    )
+    assert ok_baseline.exit_code == 0, ok_baseline.output
+    saved = json.loads((emu_dir / "baseline.json").read_text())
+    assert saved["allow_emulator"] is True
+
+    phone.run_candidate_test(code=100)
+    ok_restore = runner.invoke(
+        cli.main,
+        ["restore", TARGET, "--dir", str(emu_dir), "--result", "PASS"],
+    )
+    assert ok_restore.exit_code == 0, ok_restore.output
+
+    legacy_phone = FakePhone(devices_list=[("emulator-5554", "device")])
+    monkeypatch.setattr(cli, "SubprocessAdb", lambda serial: legacy_phone)
+    legacy_dir = tmp_path / "legacy"
+    runner.invoke(
+        cli.main,
+        [
+            "baseline",
+            TARGET,
+            "--dir",
+            str(legacy_dir),
+            "--packages-prefix",
+            PLAY,
+            "--allow-emulator",
+        ],
+    )
+    legacy_json = json.loads((legacy_dir / "baseline.json").read_text())
+    legacy_json.pop("allow_emulator")
+    (legacy_dir / "baseline.json").write_text(json.dumps(legacy_json))
+    legacy_phone.run_candidate_test(code=100)
+
+    blocked_restore = runner.invoke(
+        cli.main,
+        ["restore", TARGET, "--dir", str(legacy_dir), "--result", "PASS"],
+    )
+    assert blocked_restore.exit_code == 2
+    assert "emulator" in blocked_restore.output
+
+    forced_restore = runner.invoke(
+        cli.main,
+        ["restore", TARGET, "--dir", str(legacy_dir), "--result", "PASS", "--allow-emulator"],
+    )
+    assert forced_restore.exit_code == 0, forced_restore.output

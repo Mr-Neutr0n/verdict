@@ -5,14 +5,14 @@ from verdict.core.exceptions import DriverError
 from verdict.device_driver.android import AndroidUiautomator2Driver
 from verdict.device_driver.base import KeyboardDriver
 
-SMARTYPE = "bha.keys.smartype.debug/bha.keys.smartype.FlorisImeService"
+EXAMPLE_IME = "com.example.keyboard.debug/com.example.keyboard.ExampleImeService"
 GBOARD = "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME"
 
 
 class _FakeAdb:
     def __init__(self) -> None:
         self.commands: list[str] = []
-        self.enabled = [GBOARD, SMARTYPE]
+        self.enabled = [GBOARD, EXAMPLE_IME]
         self.active = GBOARD
         self.set_works = True
 
@@ -50,10 +50,10 @@ def test_android_driver_is_a_keyboard_driver(driver):
 
 
 def test_select_keyboard_runs_ime_set_and_checks_the_active_input_method(driver):
-    driver.select_keyboard(SMARTYPE)
+    driver.select_keyboard(EXAMPLE_IME)
     assert driver._adb.commands == [
         "ime list -s",
-        f"ime set {SMARTYPE}",
+        f"ime set {EXAMPLE_IME}",
         "settings get secure default_input_method",
     ]
 
@@ -67,11 +67,11 @@ def test_select_keyboard_accepts_the_short_ime_id(driver):
 def test_select_keyboard_fails_when_the_input_method_is_not_on(driver):
     driver._adb.enabled = [GBOARD]
     with pytest.raises(DriverError, match="is not on.*adb shell ime enable"):
-        driver.select_keyboard(SMARTYPE)
+        driver.select_keyboard(EXAMPLE_IME)
     assert driver._adb.commands == ["ime list -s"]
 
 
 def test_select_keyboard_fails_when_the_input_method_does_not_change(driver):
     driver._adb.set_works = False
     with pytest.raises(DriverError, match=f"the active input method is '{GBOARD}'"):
-        driver.select_keyboard(SMARTYPE)
+        driver.select_keyboard(EXAMPLE_IME)

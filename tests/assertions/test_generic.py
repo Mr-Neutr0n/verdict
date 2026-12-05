@@ -30,14 +30,14 @@ def test_builtin_assertions_are_registered():
 
 def test_app_did_not_crash_passes_on_clean_logs():
     driver = FakeDeviceDriver()
-    driver.set_logs("I/ActivityManager: Displaying bha.keys.smartype.debug\n")
+    driver.set_logs("I/ActivityManager: Displaying com.example.app\n")
     result = AppDidNotCrashAssertion().check(_ctx(driver))
     assert result.passed is True
 
 
 def test_app_did_not_crash_fails_on_fatal_exception():
     driver = FakeDeviceDriver()
-    driver.set_logs("E/AndroidRuntime: FATAL EXCEPTION: main\nProcess: bha.keys.smartype.debug\n")
+    driver.set_logs("E/AndroidRuntime: FATAL EXCEPTION: main\nProcess: com.example.app\n")
     result = AppDidNotCrashAssertion().check(_ctx(driver))
     assert result.passed is False
     assert "FATAL EXCEPTION" in result.message
@@ -47,14 +47,14 @@ def test_app_did_not_crash_fails_on_fatal_exception():
 def test_app_did_not_crash_scoped_to_package_ignores_other_crashes():
     driver = FakeDeviceDriver()
     driver.set_logs("E/AndroidRuntime: FATAL EXCEPTION: main\nProcess: com.other.app, PID: 123\n")
-    result = AppDidNotCrashAssertion(package="bha.keys.smartype.debug").check(_ctx(driver))
+    result = AppDidNotCrashAssertion(package="com.example.app").check(_ctx(driver))
     assert result.passed is True
 
 
 def test_app_did_not_crash_scoped_to_package_matches():
     driver = FakeDeviceDriver()
-    driver.set_logs("E/AndroidRuntime: FATAL EXCEPTION: main\nProcess: bha.keys.smartype.debug\n")
-    result = AppDidNotCrashAssertion(package="bha.keys.smartype.debug").check(_ctx(driver))
+    driver.set_logs("E/AndroidRuntime: FATAL EXCEPTION: main\nProcess: com.example.app\n")
+    result = AppDidNotCrashAssertion(package="com.example.app").check(_ctx(driver))
     assert result.passed is False
 
 
@@ -83,5 +83,6 @@ def test_screenshot_captured_passes_and_attaches_evidence():
     driver = FakeDeviceDriver()
     result = ScreenshotCapturedAssertion().check(_ctx(driver))
     assert result.passed is True
+    assert result.message == "screenshot captured"
     assert isinstance(result.evidence_refs[0].path, Path)
     assert result.evidence_refs[0].path.exists()

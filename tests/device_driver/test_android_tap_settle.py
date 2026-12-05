@@ -87,7 +87,7 @@ def test_only_the_first_tap_after_a_launch_waits(make_driver):
     driver.tap_selector(FIELD)
     assert log == ["click"]
 
-    driver.launch("bha.keys.smartype.debug")
+    driver.launch("com.example.app")
     driver.tap_selector(FIELD)
     assert log == ["click", "launch", 1.5, 0.25, "click"]
 

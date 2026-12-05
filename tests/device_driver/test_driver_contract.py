@@ -8,8 +8,7 @@ from verdict.device_driver.fake import FakeDeviceDriver
 def _assert_basic_driver_contract(driver: DeviceDriver) -> None:
     """Minimal behavioural contract every DeviceDriver must satisfy,
     without assuming any particular app is on screen (that's covered by
-    the M1.7 domains/ime integration scenarios against a real SmarType
-    build).
+    the M1.7 domains/ime integration scenarios against a real IME build).
     """
     assert isinstance(driver, DeviceDriver)
     screenshot_path = driver.screenshot()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import math
 import uuid
@@ -12,10 +13,6 @@ from typing import Any, TypeVar
 
 import click
 
-# Importing domains.ime registers its actions/assertions (docs/architecture.md
-# §3.8). scenario_engine deliberately stays domain-agnostic, so this wiring
-# has to happen somewhere above it -- the CLI entry point is that place.
-import verdict.domains.ime  # noqa: F401
 from verdict.core.exceptions import VerdictError
 from verdict.core.models import Platform, Timeline
 from verdict.device_driver.android import CONNECTION_ERRORS, AndroidUiautomator2Driver
@@ -123,6 +120,9 @@ def execute_run(
     does not support `platform`, the result is SKIPPED and the driver is not
     made. The run closes the driver session at the end, also after an error.
     """
+    # Lazy-load the IME domain plugin so scenario_engine stays domain-agnostic
+    # while importing verdict.agent_interface.cli does not pull in domains.ime.
+    importlib.import_module("verdict.domains.ime").register()
     spec = parse_scenario(scenario_path, variables)
     if not spec.supports(platform):
         result = _skipped_result(spec, platform)
@@ -454,11 +454,15 @@ def execute_baseline(
     prefix: str | None,
     device: str | None,
     adb_factory: AdbFactory | None = None,
+    allow_emulator: bool = False,
 ) -> tuple[Baseline, Path]:
     adb = (adb_factory or SubprocessAdb)(device)
     resolved = prepare_private_folder(folder)
-    preflight(adb, device)
-    return take_baseline(adb, package, prefix or package, resolved), resolved
+    preflight(adb, device, allow_emulator=allow_emulator)
+    return (
+        take_baseline(adb, package, prefix or package, resolved, allow_emulator=allow_emulator),
+        resolved,
+    )
 
 
 @main.command()
@@ -477,14 +481,31 @@ def execute_baseline(
     "Default: PACKAGE.",
 )
 @click.option("--device", "-s", default=None, help="adb serial of the one connected phone.")
-def baseline(package: str, folder: Path, packages_prefix: str | None, device: str | None) -> None:
+@click.option(
+    "--allow-emulator",
+    is_flag=True,
+    help="Allow recording a baseline on an Android emulator.",
+)
+def baseline(
+    package: str,
+    folder: Path,
+    packages_prefix: str | None,
+    device: str | None,
+    allow_emulator: bool,
+) -> None:
     """Record the phone's state for PACKAGE before a device test.
 
     Exit 0: saved. Exit 2: BLOCKED (the reason is printed); the phone is unchanged,
     or its keyboard is set back.
     """
     try:
-        result, resolved = execute_baseline(package, folder, packages_prefix, device)
+        result, resolved = execute_baseline(
+            package,
+            folder,
+            packages_prefix,
+            device,
+            allow_emulator=allow_emulator,
+        )
     except (BlockedError, OSError) as exc:
         click.echo(f"BLOCKED: {exc}")
         raise SystemExit(2) from exc
@@ -500,17 +521,23 @@ def execute_restore(
     result: TestResult,
     device: str | None,
     adb_factory: AdbFactory | None = None,
+    allow_emulator: bool = False,
 ) -> RestoreReport:
     baseline = load_baseline(folder, package)
     adb = (adb_factory or SubprocessAdb)(device)
     try:
-        preflight(adb, device, check_lock=False)
+        preflight(
+            adb,
+            device,
+            check_lock=False,
+            allow_emulator=allow_emulator or baseline.allow_emulator,
+        )
     except (AdbError, OSError) as exc:
         raise BlockedError(f"the preflight check failed: {exc}") from exc
     try:
         return restore(adb, baseline, folder, result)
     except (AdbError, VerdictError, OSError) as exc:
-        raise BlockedError(f"the restore stopped; finish it by hand from the skill: {exc}") from exc
+        raise BlockedError(f"the restore stopped; finish recovery manually: {exc}") from exc
 
 
 @main.command(name="restore")
@@ -530,8 +557,18 @@ def execute_restore(
 )
 @click.option("--keep-backup", is_flag=True, help="Keep the backup files after a good check.")
 @click.option("--device", "-s", default=None, help="adb serial of the one connected phone.")
+@click.option(
+    "--allow-emulator",
+    is_flag=True,
+    help="Allow restoring onto an Android emulator.",
+)
 def restore_command(
-    package: str, folder: Path, result: TestResult, keep_backup: bool, device: str | None
+    package: str,
+    folder: Path,
+    result: TestResult,
+    keep_backup: bool,
+    device: str | None,
+    allow_emulator: bool,
 ) -> None:
     """Put the phone back to the baseline of PACKAGE after a device test.
 
@@ -539,7 +576,7 @@ def restore_command(
     stays. Exit 2: BLOCKED (the reason is printed).
     """
     try:
-        report = execute_restore(package, folder, result, device)
+        report = execute_restore(package, folder, result, device, allow_emulator=allow_emulator)
     except BlockedError as exc:
         click.echo(f"BLOCKED: {exc}")
         raise SystemExit(2) from exc
