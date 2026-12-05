@@ -7,6 +7,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -87,3 +88,41 @@ def test_gitignore_does_not_ignore_package_files() -> None:
         check=False,
     )
     assert proc.returncode == 1
+
+
+def test_license_is_mit_for_divy_dwivedi() -> None:
+    text = (REPO_ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert "MIT License" in text
+    assert "Copyright (c) 2026 Divy Dwivedi" in text
+    assert "Permission is hereby granted, free of charge" in text
+
+
+def test_contributing_and_security_guides_exist_with_required_guidance() -> None:
+    contributing = (REPO_ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    for snippet in ("pytest -q", "ruff check .", "mypy src", "--run-device"):
+        assert snippet in contributing
+
+    security = (REPO_ROOT / "SECURITY.md").read_text(encoding="utf-8")
+    assert "https://github.com/divydvd/verdict/security/advisories/new" in security
+
+
+def test_funding_and_github_templates_are_valid() -> None:
+    funding = yaml.safe_load((REPO_ROOT / ".github" / "FUNDING.yml").read_text(encoding="utf-8"))
+    assert funding == {"github": ["divydvd"]}
+
+    for template_name in ("bug_report.yml", "feature_request.yml"):
+        path = REPO_ROOT / ".github" / "ISSUE_TEMPLATE" / template_name
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert isinstance(data, dict)
+        assert isinstance(data.get("name"), str) and data["name"]
+        assert isinstance(data.get("description"), str) and data["description"]
+        assert isinstance(data.get("body"), list) and len(data["body"]) >= 2
+
+    config_path = REPO_ROOT / ".github" / "ISSUE_TEMPLATE" / "config.yml"
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    assert isinstance(config, dict)
+    assert "blank_issues_enabled" in config
+
+    pr_template = (REPO_ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8")
+    assert "## Summary" in pr_template
+    assert "## Test Plan" in pr_template
