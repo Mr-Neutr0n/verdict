@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import math
 import uuid
@@ -12,10 +13,6 @@ from typing import Any, TypeVar
 
 import click
 
-# Importing domains.ime registers its actions/assertions (docs/architecture.md
-# §3.8). scenario_engine deliberately stays domain-agnostic, so this wiring
-# has to happen somewhere above it -- the CLI entry point is that place.
-import verdict.domains.ime  # noqa: F401
 from verdict.core.exceptions import VerdictError
 from verdict.core.models import Platform, Timeline
 from verdict.device_driver.android import CONNECTION_ERRORS, AndroidUiautomator2Driver
@@ -123,6 +120,9 @@ def execute_run(
     does not support `platform`, the result is SKIPPED and the driver is not
     made. The run closes the driver session at the end, also after an error.
     """
+    # Lazy-load the IME domain plugin so scenario_engine stays domain-agnostic
+    # while importing verdict.agent_interface.cli does not pull in domains.ime.
+    importlib.import_module("verdict.domains.ime").register()
     spec = parse_scenario(scenario_path, variables)
     if not spec.supports(platform):
         result = _skipped_result(spec, platform)
@@ -510,7 +510,7 @@ def execute_restore(
     try:
         return restore(adb, baseline, folder, result)
     except (AdbError, VerdictError, OSError) as exc:
-        raise BlockedError(f"the restore stopped; finish it by hand from the skill: {exc}") from exc
+        raise BlockedError(f"the restore stopped; finish recovery manually: {exc}") from exc
 
 
 @main.command(name="restore")

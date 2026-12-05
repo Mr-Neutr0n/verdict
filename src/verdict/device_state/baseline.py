@@ -1,8 +1,8 @@
 """Record a phone's state before a device test, so that `restore` can put it back.
 
-Follows the baseline steps of SmarType's `smartype-device-test` skill: packages and
-versions, a pull of the installed APK, keyboard and display settings, then (for an
-installed app) a keyboard switch, a force-stop, and an app-data tar backup with checksums.
+Records installed package versions, a pull of the installed APK, keyboard and display
+settings, then (for an installed app) a keyboard switch, a force-stop, and an app-data
+tar backup with checksums.
 """
 
 from __future__ import annotations

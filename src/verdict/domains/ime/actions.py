@@ -14,8 +14,8 @@ from verdict.core.exceptions import ElementNotFoundError, VerdictError
 from verdict.core.models import AssertionResult, RunContext, UiNode
 from verdict.device_driver.base import DeviceDriver
 from verdict.domains.ime.selectors import SUGGESTION_STRIP
-from verdict.scenario_engine.runner import register_action_handler
-from verdict.scenario_engine.schema import StepSpec, register_action
+from verdict.scenario_engine.runner import _ACTIONS, register_action_handler
+from verdict.scenario_engine.schema import _REQUIRED_FIELDS, StepSpec, register_action
 
 
 def _center(node: UiNode) -> tuple[int, int]:
@@ -72,11 +72,20 @@ def _do_swipe_type(driver: DeviceDriver, step: StepSpec, ctx: RunContext) -> Ass
     return None
 
 
-register_action("trigger_autocorrect")
-register_action_handler("trigger_autocorrect", _do_trigger_autocorrect)
+_IME_ACTIONS = (
+    ("trigger_autocorrect", _do_trigger_autocorrect),
+    ("select_suggestion", _do_select_suggestion),
+    ("swipe_type", _do_swipe_type),
+)
 
-register_action("select_suggestion")
-register_action_handler("select_suggestion", _do_select_suggestion)
 
-register_action("swipe_type")
-register_action_handler("swipe_type", _do_swipe_type)
+def register_ime_actions() -> None:
+    """Register IME step actions idempotently."""
+    for name, handler in _IME_ACTIONS:
+        if name not in _REQUIRED_FIELDS:
+            register_action(name)
+        if name not in _ACTIONS:
+            register_action_handler(name, handler)
+
+
+register_ime_actions()

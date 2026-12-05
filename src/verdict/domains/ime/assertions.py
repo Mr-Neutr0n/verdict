@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from verdict.assertions.base import assertion_registry
+from collections.abc import Callable
+
+from verdict.assertions.base import Assertion, assertion_registry
 from verdict.core.models import AssertionResult, RunContext, UiNode
 from verdict.domains.ime.selectors import (
     AI_SUGGESTION_CHIP,
@@ -152,17 +154,27 @@ class LanguageSwitchedAssertion:
         )
 
 
-assertion_registry.register("keyboard_visible", lambda: KeyboardVisibleAssertion())
-assertion_registry.register("ai_suggestion_visible", lambda: AiSuggestionVisibleAssertion())
-assertion_registry.register("text_inserted", lambda text: TextInsertedAssertion(text))
-assertion_registry.register("clipboard_updated", lambda text: ClipboardUpdatedAssertion(text))
-assertion_registry.register(
-    "autocorrect_applied",
-    lambda corrected, original=None: AutocorrectAppliedAssertion(corrected, original),
-)
-assertion_registry.register("suggestion_contains", lambda text: SuggestionContainsAssertion(text))
-assertion_registry.register(
-    "clipboard_suggestion_shown", lambda: ClipboardSuggestionShownAssertion()
-)
-assertion_registry.register("theme_matches", lambda theme: ThemeMatchesAssertion(theme))
-assertion_registry.register("language_switched", lambda language: LanguageSwitchedAssertion(language))
+_IME_ASSERTIONS: dict[str, Callable[..., Assertion]] = {
+    "keyboard_visible": lambda: KeyboardVisibleAssertion(),
+    "ai_suggestion_visible": lambda: AiSuggestionVisibleAssertion(),
+    "text_inserted": lambda text: TextInsertedAssertion(text),
+    "clipboard_updated": lambda text: ClipboardUpdatedAssertion(text),
+    "autocorrect_applied": lambda corrected, original=None: AutocorrectAppliedAssertion(
+        corrected, original
+    ),
+    "suggestion_contains": lambda text: SuggestionContainsAssertion(text),
+    "clipboard_suggestion_shown": lambda: ClipboardSuggestionShownAssertion(),
+    "theme_matches": lambda theme: ThemeMatchesAssertion(theme),
+    "language_switched": lambda language: LanguageSwitchedAssertion(language),
+}
+
+
+def register_ime_assertions() -> None:
+    """Register IME assertions idempotently."""
+    registered = set(assertion_registry.list())
+    for name, factory in _IME_ASSERTIONS.items():
+        if name not in registered:
+            assertion_registry.register(name, factory)
+
+
+register_ime_assertions()

@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -225,7 +227,8 @@ def test_restore_command_blocks_when_adb_fails(tmp_path, monkeypatch):
         cli.main, ["restore", "bha.keys.smartype.debug", "--dir", str(folder), "--result", "PASS"]
     )
     assert result.exit_code == 2
-    assert "BLOCKED: the restore stopped" in result.output
+    assert "BLOCKED: the restore stopped; finish recovery manually:" in result.output
+    assert "from the skill" not in result.output
 
 
 def test_restore_command_reports_apk_probe_failure_and_keeps_backups(tmp_path, monkeypatch):
@@ -328,3 +331,41 @@ def test_run_command_writes_the_report_when_a_hierarchy_assertion_is_blocked(tmp
     assert [event["passed"] for event in events] == [True, False]
     assert events[1]["error"].startswith("BLOCKED: the device connection failed: HTTPError")
     assert "**Result:** BLOCKED" in (out / "report.md").read_text()
+
+
+def test_importing_cli_does_not_import_ime_domain():
+    code = "import sys, verdict.agent_interface.cli; assert 'verdict.domains.ime' not in sys.modules"
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_execute_run_lazy_loads_ime_domain(tmp_path):
+    assertion_registry._factories.pop("keyboard_visible", None)
+    spec = {
+        "name": "ime-lazy-load",
+        "steps": [
+            {"action": "trigger_autocorrect"},
+            {"action": "assert", "assertion": "keyboard_visible"},
+        ],
+    }
+    scenario_path = tmp_path / "ime.yaml"
+    scenario_path.write_text(yaml.safe_dump(spec))
+    driver = FakeDeviceDriver()
+    driver.set_hierarchy(UiNode(resource_id="keyboard_view", visible=True))
+
+    result = cli.execute_run(
+        scenario_path,
+        {},
+        tmp_path / "out",
+        ("json",),
+        device=None,
+        driver_factory=lambda serial: driver,
+    )
+
+    assert result.passed is True
+
