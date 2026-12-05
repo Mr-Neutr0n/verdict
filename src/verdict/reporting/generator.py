@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 from pathlib import Path
 
 from verdict.core.models import EvidenceRef, TimelineEvent
@@ -32,28 +33,9 @@ class ReportGenerator:
             return path.resolve()
         return None
 
-    def _prune_assets(self, assets_dir: Path, retained_files: set[Path]) -> None:
-        if not assets_dir.exists():
-            return
-        for child in list(assets_dir.rglob("*")):
-            if child.is_symlink() or (
-                child.is_file() and child.resolve() not in retained_files
-            ):
-                child.unlink()
-        for child in sorted(
-            (p for p in assets_dir.rglob("*") if p.is_dir()),
-            key=lambda p: len(p.parts),
-            reverse=True,
-        ):
-            if not any(child.iterdir()):
-                child.rmdir()
-        if not any(assets_dir.iterdir()):
-            assets_dir.rmdir()
-
-    def _bundle_evidence(self, result: ScenarioResult) -> ScenarioResult:
-        # Resolve and cache all input evidence paths before mutating output_dir/assets
-        # so replacing a symlinked assets directory or copying new files never
-        # invalidates or shadows subsequent relative references.
+    def _plan_bundle(
+        self, result: ScenarioResult
+    ) -> tuple[ScenarioResult, list[tuple[Path, Path]]]:
         resolved_sources = [
             self._resolve_source(ref.path)
             for event in result.timeline.events
@@ -65,61 +47,51 @@ class ReportGenerator:
 
         assets_dir = self.output_dir / "assets"
         was_symlink_dir = assets_dir.is_symlink()
-        if was_symlink_dir:
-            assets_dir.unlink()
-        local_assets_dir = self.output_dir.resolve() / "assets"
+        local_assets_dir = (
+            self.output_dir.resolve() / "assets" if self.output_dir.exists() else None
+        )
 
-        copied: dict[Path, Path] = {}
-        retained_files: set[Path] = set()
+        assigned: dict[Path, Path] = {}
+        copy_plan: list[tuple[Path, Path]] = []
         reserved_names: set[str] = set()
 
-        if not was_symlink_dir:
+        if not was_symlink_dir and local_assets_dir is not None:
             for resolved_src in resolved_sources:
                 if resolved_src is not None and resolved_src.is_relative_to(local_assets_dir):
                     rel_inside = resolved_src.relative_to(local_assets_dir)
-                    copied[resolved_src] = Path("assets") / rel_inside
-                    retained_files.add(resolved_src)
-                    reserved_names.add(rel_inside.parts[0])
+                    if resolved_src not in assigned:
+                        assigned[resolved_src] = Path("assets") / rel_inside
+                        copy_plan.append((resolved_src, rel_inside))
+                        reserved_names.add(rel_inside.parts[0])
 
         next_index = 0
         resolved_iter = iter(resolved_sources)
 
-        def rewrite_ref(ref: EvidenceRef) -> EvidenceRef:
+        def plan_ref(ref: EvidenceRef) -> EvidenceRef:
             nonlocal next_index
             resolved_src = next(resolved_iter)
             if resolved_src is None:
                 return ref
-            if resolved_src in copied:
-                return ref.model_copy(update={"path": copied[resolved_src]})
+            if resolved_src in assigned:
+                return ref.model_copy(update={"path": assigned[resolved_src]})
             while True:
                 candidate = f"{next_index}-{ref.path.name}"
                 next_index += 1
                 if candidate not in reserved_names:
-                    dest_name = candidate
+                    dest_rel = Path(candidate)
                     break
-            reserved_names.add(dest_name)
-            assets_dir.mkdir(parents=True, exist_ok=True)
-            dest_file = assets_dir / dest_name
-            if dest_file.is_symlink():
-                dest_file.unlink()
-                shutil.copyfile(resolved_src, dest_file)
-            elif dest_file.exists():
-                if not os.path.samefile(resolved_src, dest_file):
-                    dest_file.unlink()
-                    shutil.copyfile(resolved_src, dest_file)
-            else:
-                shutil.copyfile(resolved_src, dest_file)
-            retained_files.add(dest_file.resolve())
-            rel_path = Path("assets") / dest_name
-            copied[resolved_src] = rel_path
+            reserved_names.add(candidate)
+            rel_path = Path("assets") / dest_rel
+            assigned[resolved_src] = rel_path
+            copy_plan.append((resolved_src, dest_rel))
             return ref.model_copy(update={"path": rel_path})
 
         events: list[TimelineEvent] = []
         for event in result.timeline.events:
-            rewritten_event_refs = [rewrite_ref(ref) for ref in event.evidence_refs]
+            rewritten_event_refs = [plan_ref(ref) for ref in event.evidence_refs]
             rewritten_assertions = [
                 ar.model_copy(
-                    update={"evidence_refs": [rewrite_ref(ref) for ref in ar.evidence_refs]}
+                    update={"evidence_refs": [plan_ref(ref) for ref in ar.evidence_refs]}
                 )
                 for ar in event.assertion_results
             ]
@@ -131,10 +103,10 @@ class ReportGenerator:
                     }
                 )
             )
-        self._prune_assets(assets_dir, retained_files)
-        return result.model_copy(
+        portable = result.model_copy(
             update={"timeline": result.timeline.model_copy(update={"events": events})}
         )
+        return portable, copy_plan
 
     def generate(
         self, result: ScenarioResult, formats: tuple[str, ...] = DEFAULT_FORMATS
@@ -143,25 +115,48 @@ class ReportGenerator:
             self.output_dir.mkdir(parents=True, exist_ok=True)
             return {}
         renderers = [(name, report_renderer_registry.get(name)) for name in formats]
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-        portable_result = self._bundle_evidence(result)
+        portable_result, copy_plan = self._plan_bundle(result)
         rendered = [
             (name, renderer.extension, renderer.render(portable_result))
             for name, renderer in renderers
         ]
-        paths: dict[str, Path] = {}
-        for name, extension, content in rendered:
-            path = self.output_dir / f"report.{extension}"
-            if path.is_symlink():
-                path.unlink()
-            path.write_text(content)
-            paths[name] = path
-        written_names = {path.name for path in paths.values()}
-        for registered_name in report_renderer_registry.list():
-            ext = report_renderer_registry.get(registered_name).extension
-            stale_path = self.output_dir / f"report.{ext}"
-            if stale_path.name not in written_names and (
-                stale_path.is_symlink() or stale_path.is_file()
-            ):
-                stale_path.unlink()
-        return paths
+
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        staging_dir = Path(tempfile.mkdtemp(prefix=".verdict-stage-", dir=self.output_dir))
+        try:
+            staged_assets = staging_dir / "assets"
+            for resolved_src, dest_rel in copy_plan:
+                target = staged_assets / dest_rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(resolved_src, target)
+            for idx, (_name, extension, content) in enumerate(rendered):
+                (staging_dir / f"{idx}-report.{extension}").write_text(content)
+
+            assets_dir = self.output_dir / "assets"
+            if assets_dir.is_symlink() or assets_dir.exists():
+                assets_dir.replace(staging_dir / "old-assets")
+            if copy_plan:
+                staged_assets.replace(assets_dir)
+
+            paths: dict[str, Path] = {}
+            for idx, (name, extension, _content) in enumerate(rendered):
+                dest_report = self.output_dir / f"report.{extension}"
+                if dest_report.exists() and dest_report.is_dir() and not dest_report.is_symlink():
+                    dest_report.replace(staging_dir / f"old-report-dir-{idx}")
+                (staging_dir / f"{idx}-report.{extension}").replace(dest_report)
+                paths[name] = dest_report
+
+            written_names = {path.name for path in paths.values()}
+            for entry in list(self.output_dir.iterdir()):
+                ext_part = entry.name.removeprefix("report.")
+                if (
+                    entry.name != ext_part
+                    and ext_part
+                    and "." not in ext_part
+                    and entry.name not in written_names
+                    and (entry.is_symlink() or entry.is_file())
+                ):
+                    entry.unlink()
+            return paths
+        finally:
+            shutil.rmtree(staging_dir, ignore_errors=True)

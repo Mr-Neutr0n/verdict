@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from verdict.core.models import AssertionResult, EvidenceRef, Timeline, TimelineEvent
+from verdict.reporting.base import report_renderer_registry
 from verdict.reporting.generator import ReportGenerator
 from verdict.scenario_engine.runner import ScenarioResult
 
@@ -466,3 +467,132 @@ def test_generate_removes_stale_unrequested_report_files_when_reusing_output_dir
     assert not (out_dir / "report.html").exists()
     assert not (out_dir / "report.md").exists()
     assert sorted(p.name for p in (out_dir / "assets").iterdir()) == ["0-b.png"]
+
+
+def test_generate_preserves_existing_bundle_when_renderer_raises(tmp_path):
+    shot1 = tmp_path / "src1" / "first.png"
+    shot1.parent.mkdir()
+    shot1.write_bytes(b"first-bytes")
+    shot2 = tmp_path / "src2" / "second.png"
+    shot2.parent.mkdir()
+    shot2.write_bytes(b"second-bytes")
+
+    def _res(run_id: str, shot: Path) -> ScenarioResult:
+        return ScenarioResult(
+            passed=True,
+            attempts=1,
+            timeline=Timeline(
+                run_id=run_id,
+                scenario_name="s",
+                events=[
+                    TimelineEvent(
+                        timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                        step_id="0:tap",
+                        action="tap",
+                        passed=True,
+                        evidence_refs=[EvidenceRef(kind="screenshot", path=shot)],
+                    )
+                ],
+            ),
+        )
+
+    class _FailingRenderer:
+        name = "failing_test"
+        extension = "fail"
+
+        def render(self, result: ScenarioResult) -> str:
+            raise RuntimeError("render failed")
+
+    out_dir = tmp_path / "atomic_out"
+    ReportGenerator(out_dir).generate(_res("r1", shot1))
+    orig_json = (out_dir / "report.json").read_text()
+    orig_html = (out_dir / "report.html").read_text()
+
+    report_renderer_registry.register("failing_test", _FailingRenderer)
+    try:
+        with pytest.raises(RuntimeError, match="render failed"):
+            ReportGenerator(out_dir).generate(
+                _res("r2", shot2),
+                formats=("json", "failing_test"),
+            )
+    finally:
+        report_renderer_registry._factories.pop("failing_test", None)
+
+    assert (out_dir / "assets" / "0-first.png").read_bytes() == b"first-bytes"
+    assert not (out_dir / "assets" / "0-second.png").exists()
+    assert (out_dir / "report.json").read_text() == orig_json
+    assert (out_dir / "report.html").read_text() == orig_html
+    assert [p.name for p in out_dir.iterdir() if p.name.startswith(".verdict-stage-")] == []
+
+
+def test_generate_replaces_stale_directory_matching_candidate_asset_name(tmp_path):
+    shot = tmp_path / "src" / "shot.png"
+    shot.parent.mkdir()
+    shot.write_bytes(b"fresh-png")
+
+    out_dir = tmp_path / "dir_collision_out"
+    stale_subdir = out_dir / "assets" / "0-shot.png"
+    stale_subdir.mkdir(parents=True)
+    (stale_subdir / "nested.txt").write_text("stale")
+
+    result = ScenarioResult(
+        passed=True,
+        attempts=1,
+        timeline=Timeline(
+            run_id="r-dir",
+            scenario_name="s",
+            events=[
+                TimelineEvent(
+                    timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                    step_id="0:tap",
+                    action="tap",
+                    passed=True,
+                    evidence_refs=[EvidenceRef(kind="screenshot", path=shot)],
+                )
+            ],
+        ),
+    )
+
+    ReportGenerator(out_dir).generate(result, formats=("json",))
+    assert (out_dir / "assets" / "0-shot.png").is_file()
+    assert (out_dir / "assets" / "0-shot.png").read_bytes() == b"fresh-png"
+
+
+def test_generate_cleanup_does_not_initialize_unrequested_renderers(tmp_path):
+    shot = tmp_path / "src" / "shot.png"
+    shot.parent.mkdir()
+    shot.write_bytes(b"png")
+
+    result = ScenarioResult(
+        passed=True,
+        attempts=1,
+        timeline=Timeline(
+            run_id="r-lazy-renderer",
+            scenario_name="s",
+            events=[
+                TimelineEvent(
+                    timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                    step_id="0:tap",
+                    action="tap",
+                    passed=True,
+                    evidence_refs=[EvidenceRef(kind="screenshot", path=shot)],
+                )
+            ],
+        ),
+    )
+
+    out_dir = tmp_path / "unrequested_out"
+    ReportGenerator(out_dir).generate(result, formats=("json", "html"))
+    assert (out_dir / "report.html").exists()
+
+    def _exploding_factory():
+        raise RuntimeError("unrequested renderer should not initialize")
+
+    report_renderer_registry.register("exploding_unrequested", _exploding_factory)
+    try:
+        ReportGenerator(out_dir).generate(result, formats=("json",))
+    finally:
+        report_renderer_registry._factories.pop("exploding_unrequested", None)
+
+    assert (out_dir / "report.json").exists()
+    assert not (out_dir / "report.html").exists()
