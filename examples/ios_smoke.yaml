@@ -1,0 +1,31 @@
+# Runnable iOS smoke scenario.
+# Launches the built-in iOS Settings app through Appium XCUITest and verifies
+# window hierarchy, step latency, and screenshot capture.
+name: ios-settings-smoke
+platforms:
+  - ios
+tags:
+  - smoke
+  - ios
+
+evidence:
+  on_failure:
+    - screenshot
+    - hierarchy
+
+steps:
+  - action: launch
+    package: com.apple.Preferences
+
+  - action: wait_for
+    selector:
+      class_name: XCUIElementTypeWindow
+    timeout_ms: 10000
+
+  - action: assert
+    assertion: latency_under
+    args:
+      ms: 15000
+
+  - action: assert
+    assertion: screenshot_captured
