@@ -19,11 +19,11 @@ Users can understand, install, and run Verdict in two minutes without internal d
 ## Acceptance record
 - **Goal:** Give community users runnable Android and iOS smoke examples, an honest 2-minute quickstart `README.md` without internal dogfood names, and a reproducible `docs/assets/demo.tape` recording script.
 - **Done when:**
-  - [ ] `examples/android_smoke.yaml` (`platforms: [android]`, `com.android.settings`) and `examples/ios_smoke.yaml` (`platforms: [ios]`, `com.apple.Preferences`) parse cleanly via `parse_scenario` and execute to `PASSED` on `FakeDeviceDriver` (and `SKIPPED` on the opposite platform).
-  - [ ] `README.md` provides a 1-line hook, badges (`ci.yml`, PyPI `verdict-mobile`, Python `3.11+`, MIT license, GitHub Sponsors `divydvd`), `uvx --from verdict-mobile verdict --help` and `pip install verdict-mobile` / `pip install "verdict-mobile[ios]"` install instructions, a `verdict-mobile` vs `verdict` / `import verdict` naming note, a 2-minute quickstart running both smoke examples, concise `baseline`/`restore` and `## iOS device tests` (`doctor ios`) sections, a Mermaid architecture diagram, an honest Shipped vs Roadmap table (marking Phase 2 LLM assertions / performance / regression planner and Phase 3 MCP server as `Roadmap`), an IME custom-keyboard section using generic `com.example.keyboard/.ExampleImeService` and `Example Keyboard`, Contributing/Security/Sponsors links, and zero `SmarType` / `bha.keys.smartype` / `FlorisImeService` strings.
-  - [ ] `docs/assets/demo.tape` contains valid Charmbracelet VHS directives demonstrating `verdict --help`, inspecting `examples/android_smoke.yaml`, and running `verdict run examples/android_smoke.yaml`.
-  - [ ] `tests/test_examples_and_docs.py` verifies example parsing and `FakeDeviceDriver` execution, README code/CLI/section contracts and zero internal references, and VHS tape syntax and referenced paths/commands.
-  - [ ] `.venv/bin/pytest -q`, `.venv/bin/ruff check .`, `.venv/bin/mypy src`, and `git --no-pager diff --check origin/main..HEAD` pass at the head commit.
+  - [x] `examples/android_smoke.yaml` (`platforms: [android]`, `com.android.settings`) and `examples/ios_smoke.yaml` (`platforms: [ios]`, `com.apple.Preferences`) parse cleanly via `parse_scenario` and execute to `PASSED` on `FakeDeviceDriver` (and `SKIPPED` on the opposite platform).
+  - [x] `README.md` provides a 1-line hook, badges (`ci.yml`, PyPI `verdict-mobile`, Python `3.11+`, MIT license, GitHub Sponsors `divydvd`), `uvx --from verdict-mobile verdict --help` and `pip install verdict-mobile` / `pip install "verdict-mobile[ios]"` install instructions, a `verdict-mobile` vs `verdict` / `import verdict` naming note, a 2-minute quickstart running both smoke examples, concise `baseline`/`restore` and `## iOS device tests` (`doctor ios`) sections, a Mermaid architecture diagram, an honest Shipped vs Roadmap table (marking Phase 2 LLM assertions / performance / regression planner and Phase 3 MCP server as `Roadmap`), an IME custom-keyboard section using generic `com.example.keyboard/.ExampleImeService` and `Example Keyboard`, Contributing/Security/Sponsors links, and zero `SmarType` / `bha.keys.smartype` / `FlorisImeService` strings.
+  - [x] `docs/assets/demo.tape` contains valid Charmbracelet VHS directives demonstrating `verdict --help`, inspecting `examples/android_smoke.yaml`, and running `verdict run examples/android_smoke.yaml`.
+  - [x] `tests/test_examples_and_docs.py` verifies example parsing and `FakeDeviceDriver` execution, README code/CLI/section contracts and zero internal references, and VHS tape syntax and referenced paths/commands.
+  - [x] `.venv/bin/pytest -q`, `.venv/bin/ruff check .`, `.venv/bin/mypy src`, and `git --no-pager diff --check origin/main..HEAD` pass at the head commit.
 - **Required evidence:** `.venv/bin/pytest -q`, `.venv/bin/ruff check .`, `.venv/bin/mypy src`, and `git --no-pager diff --check origin/main..HEAD`; no device test: `AGENTS.md` runs tests against `FakeDeviceDriver` without a phone unless the owner approves `--run-device`, and this milestone changes only examples, documentation, and unit tests (`0` `src/` lines).
 - **Test matrix:** Saved below before implementation under `references/testing.md`.
 - **Regression selection:** Explicit inventory gap: `docs/testing/regression-matrix.md` is not yet configured in this repository (establishing a repo-wide inventory is outside Milestone 3 scope). Selected core and affected-area checks from `AGENTS.md`: `.venv/bin/pytest -q` (covering `tests/scenario_engine/`, `tests/assertions/`, `tests/agent_interface/`, `tests/domains/ime/`, and new `tests/test_examples_and_docs.py`), `.venv/bin/ruff check .`, `.venv/bin/mypy src`, and `git --no-pager diff --check origin/main..HEAD`. No existing test references require updates.
@@ -47,12 +47,12 @@ Users can understand, install, and run Verdict in two minutes without internal d
 
 | Case | Requirement / risk | Required? | Setup / input | Expected result | Method | Test location | Status | Evidence | Tested identity |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| T1 | `examples/android_smoke.yaml` and `examples/ios_smoke.yaml` parse and execute cleanly on `FakeDeviceDriver` | yes | `FakeDeviceDriver` configured with platform root node (`android.widget.FrameLayout` / `XCUIElementTypeWindow`), executed via `cli.execute_run` | `result.passed is True`, expected system Settings package launched, screenshot captured, JSON/MD/HTML reports written | unit/integration test | `tests/test_examples_and_docs.py::test_smoke_examples_parse_and_execute_on_fake_driver` | not run | none | none |
-| T2 | Smoke scenarios enforce platform targeting and fail when expected UI hierarchy is absent | yes | Cross-platform `cli.execute_run` (`android_smoke` on `ios`, `ios_smoke` on `android`) and empty-hierarchy `FakeDeviceDriver` | Cross-platform run returns `SKIPPED` (`result.skipped is True`); empty hierarchy returns `FAILED` (`result.passed is False`) | unit test | `tests/test_examples_and_docs.py::test_smoke_examples_skip_wrong_platform_and_fail_on_missing_ui` | not run | none | none |
-| T3 | `README.md` contains required quickstart sections, honest Shipped vs Roadmap statuses, preserved `## iOS device tests` anchor, valid links, and zero internal dogfood strings | yes | Read `README.md`, `examples/*.yaml`, and `docs/assets/demo.tape`; check headings, Shipped/Roadmap table rows, local `docs/`/`examples/` links, and forbidden `SmarType` / `bha.keys.smartype` / `FlorisImeService` tokens | All required sections/links exist, Phase 2 & Phase 3 items are marked `Roadmap`, `## iOS device tests` exists for `AGENTS.md`, and zero forbidden tokens appear | unit test | `tests/test_examples_and_docs.py::test_readme_has_quickstart_sections_honest_roadmap_and_valid_links` | not run | none | none |
-| T4 | `README.md` YAML snippets and `verdict` CLI invocations match live schema and Click options | yes | Extract fenced `yaml` and `bash` blocks from `README.md`; validate YAML blocks with `ScenarioSpec` / `StepSpec` and validate `verdict ...` commands against `cli.main` options (rejecting nonexistent flags like `--version`) | Every YAML snippet validates cleanly and every `verdict` subcommand/option exists on `cli.main` | unit test | `tests/test_examples_and_docs.py::test_readme_yaml_and_cli_examples_match_live_interfaces` | not run | none | none |
-| T5 | `docs/assets/demo.tape` uses valid Charmbracelet VHS directives, references existing files, and invokes valid `verdict` CLI commands | yes | Parse non-comment lines in `docs/assets/demo.tape`; check VHS grammar (`Output`, `Require`, `Set`, `Type`, `Enter`, `Sleep`), referenced repo paths, `verdict` CLI args, and zero internal tokens | All lines are valid VHS commands, `examples/android_smoke.yaml` exists, `verdict --help` and `verdict run ...` parse against `cli.main`, and zero forbidden tokens appear | unit test | `tests/test_examples_and_docs.py::test_demo_tape_uses_valid_vhs_directives_and_cli_commands` | not run | none | none |
-| T6 | Full repository verification tier (`pytest`, `ruff`, `mypy`, `git diff --check`) passes without regressions | yes | Clean committed branch state | `pytest -q` passes, `ruff check .` exits 0, `mypy src` exits 0, `git diff --check` exits 0 | test/lint/typecheck suite | `.venv/bin/pytest -q`, `.venv/bin/ruff check .`, `.venv/bin/mypy src`, `git diff --check` | not run | none | none |
+| T1 | `examples/android_smoke.yaml` and `examples/ios_smoke.yaml` parse and execute cleanly on `FakeDeviceDriver` | yes | `FakeDeviceDriver` configured with platform root node (`android.widget.FrameLayout` / `XCUIElementTypeWindow`), executed via `cli.execute_run` | `result.passed is True`, expected system Settings package launched, screenshot captured, JSON/MD/HTML reports written | unit/integration test | `tests/test_examples_and_docs.py::test_smoke_examples_parse_and_execute_on_fake_driver` | passed | `.venv/bin/pytest tests/test_examples_and_docs.py -q` (`2 passed` parametrized cases) | `b2550a3` |
+| T2 | Smoke scenarios enforce platform targeting and fail when expected UI hierarchy is absent | yes | Cross-platform `cli.execute_run` (`android_smoke` on `ios`, `ios_smoke` on `android`) and empty-hierarchy `FakeDeviceDriver` | Cross-platform run returns `SKIPPED` (`result.skipped is True`); empty hierarchy returns `FAILED` (`result.passed is False`) | unit test | `tests/test_examples_and_docs.py::test_smoke_examples_skip_wrong_platform_and_fail_on_missing_ui` | passed | `.venv/bin/pytest tests/test_examples_and_docs.py -q` (`1 passed`) | `b2550a3` |
+| T3 | `README.md` contains required quickstart sections, honest Shipped vs Roadmap statuses, preserved `## iOS device tests` anchor, valid links, and zero internal dogfood strings | yes | Read `README.md`, `examples/*.yaml`, and `docs/assets/demo.tape`; check headings, Shipped/Roadmap table rows, local `docs/`/`examples/` links, and forbidden `SmarType` / `bha.keys.smartype` / `FlorisImeService` tokens | All required sections/links exist, Phase 2 & Phase 3 items are marked `Roadmap`, `## iOS device tests` exists for `AGENTS.md`, and zero forbidden tokens appear | unit test | `tests/test_examples_and_docs.py::test_readme_has_quickstart_sections_honest_roadmap_and_valid_links` | passed | `.venv/bin/pytest tests/test_examples_and_docs.py -q` (`1 passed`) | `b2550a3` |
+| T4 | `README.md` YAML snippets and `verdict` CLI invocations match live schema and Click options | yes | Extract fenced `yaml` and `bash` blocks from `README.md`; validate YAML blocks with `ScenarioSpec` / `StepSpec` and validate `verdict ...` commands against `cli.main` options (rejecting nonexistent flags like `--version`) | Every YAML snippet validates cleanly and every `verdict` subcommand/option exists on `cli.main` | unit test | `tests/test_examples_and_docs.py::test_readme_yaml_and_cli_examples_match_live_interfaces` | passed | `.venv/bin/pytest tests/test_examples_and_docs.py -q` (`1 passed`) | `b2550a3` |
+| T5 | `docs/assets/demo.tape` uses valid Charmbracelet VHS directives, references existing files, and invokes valid `verdict` CLI commands | yes | Parse non-comment lines in `docs/assets/demo.tape`; check VHS grammar (`Output`, `Require`, `Set`, `Type`, `Enter`, `Sleep`), referenced repo paths, `verdict` CLI args, and zero internal tokens | All lines are valid VHS commands, `examples/android_smoke.yaml` exists, `verdict --help` and `verdict run ...` parse against `cli.main`, and zero forbidden tokens appear | unit test | `tests/test_examples_and_docs.py::test_demo_tape_uses_valid_vhs_directives_and_cli_commands` | passed | `.venv/bin/pytest tests/test_examples_and_docs.py -q` (`1 passed`) | `b2550a3` |
+| T6 | Full repository verification tier (`pytest`, `ruff`, `mypy`, `git diff --check`) passes without regressions | yes | Clean committed branch state | `pytest -q` passes, `ruff check .` exits 0, `mypy src` exits 0, `git diff --check` exits 0 | test/lint/typecheck suite | `.venv/bin/pytest -q`, `.venv/bin/ruff check .`, `.venv/bin/mypy src`, `git diff --check` | passed | `829 passed, 1 skipped`, `ruff` clean, `mypy` clean (`43` files), `git diff --check` clean | `b2550a3` |
 | T7 | Live physical Android/iOS device execution of `examples/android_smoke.yaml` and `examples/ios_smoke.yaml` | optional (`AGENTS.md` forbids `--run-device` without explicit owner approval; `0` driver changes) | Physical Android phone + USB-connected iPhone with WDA signing | Both built-in Settings smoke scenarios pass on hardware | manual/device run | `verdict run examples/android_smoke.yaml` / `verdict run examples/ios_smoke.yaml --platform ios` | not run | none | none |
 
 - Category assessment:
@@ -98,28 +98,28 @@ Users can understand, install, and run Verdict in two minutes without internal d
 - Consumes: `verdict.scenario_engine.parser.parse_scenario`, `verdict.agent_interface.cli.execute_run`, `verdict.device_driver.fake.FakeDeviceDriver`, `verdict.core.models.{Platform, UiNode}`
 - Produces: `examples/android_smoke.yaml`, `examples/ios_smoke.yaml`, and `REPO_ROOT` + smoke tests in `tests/test_examples_and_docs.py`
 
-- [ ] **Step 1: Write the failing smoke-example tests in `tests/test_examples_and_docs.py`**
+- [x] **Step 1: Write the failing smoke-example tests in `tests/test_examples_and_docs.py`**
 
 Create `tests/test_examples_and_docs.py` with:
 - `test_smoke_examples_parse_and_execute_on_fake_driver(tmp_path: Path) -> None`: parametrised over `("examples/android_smoke.yaml", Platform.ANDROID, "com.android.settings", "android.widget.FrameLayout")` and `("examples/ios_smoke.yaml", Platform.IOS, "com.apple.Preferences", "XCUIElementTypeWindow")`. Asserts `parse_scenario` returns `platforms == [platform]`, `cli.execute_run` with a `FakeDeviceDriver` seeded with `UiNode(class_name=root_class)` returns `result.passed is True`, `driver.current_package == expected_package`, `len(driver.screenshots_taken) == 1`, and `report.json`, `report.md`, and `report.html` exist in `output_dir`.
 - `test_smoke_examples_skip_wrong_platform_and_fail_on_missing_ui(tmp_path: Path) -> None`: asserts `cli.execute_run` on the opposite platform returns `result.skipped is True` and `result.passed is False` without invoking `driver_factory`, and running on the matching platform with an empty `FakeDeviceDriver` (`root=None`) returns `result.passed is False` and `result.skipped is False`.
 
-- [ ] **Step 2: Run pytest to verify the new tests fail (RED)**
+- [x] **Step 2: Run pytest to verify the new tests fail (RED)**
 
 Run: `.venv/bin/pytest tests/test_examples_and_docs.py -q`
 Expected: FAIL (`FileNotFoundError` for `examples/android_smoke.yaml` and `examples/ios_smoke.yaml`)
 
-- [ ] **Step 3: Create `examples/android_smoke.yaml` and `examples/ios_smoke.yaml`**
+- [x] **Step 3: Create `examples/android_smoke.yaml` and `examples/ios_smoke.yaml`**
 
 - `examples/android_smoke.yaml`: `name: android-settings-smoke`, `platforms: [android]`, `tags: [smoke, android]`, `evidence: {on_failure: [screenshot, hierarchy, logcat]}`, steps: `launch` (`com.android.settings`), `wait_for` (`{class_name: android.widget.FrameLayout}`, `timeout_ms: 5000`), `assert` `latency_under` (`{ms: 10000}`), `assert` `screenshot_captured`, `assert` `app_did_not_crash` (`{package: com.android.settings}`).
 - `examples/ios_smoke.yaml`: `name: ios-settings-smoke`, `platforms: [ios]`, `tags: [smoke, ios]`, `evidence: {on_failure: [screenshot, hierarchy]}`, steps: `launch` (`com.apple.Preferences`), `wait_for` (`{class_name: XCUIElementTypeWindow}`, `timeout_ms: 10000`), `assert` `latency_under` (`{ms: 15000}`), `assert` `screenshot_captured`.
 
-- [ ] **Step 4: Run pytest and ruff to verify Task 1 passes (GREEN)**
+- [x] **Step 4: Run pytest and ruff to verify Task 1 passes (GREEN)**
 
 Run: `.venv/bin/pytest tests/test_examples_and_docs.py -q && .venv/bin/ruff check tests/test_examples_and_docs.py`
 Expected: PASS (`3 passed`) and `All checks passed!`
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```bash
 git add examples/android_smoke.yaml examples/ios_smoke.yaml tests/test_examples_and_docs.py docs/superpowers/plans/2026-12-05-oss-quickstart-examples-demo.md
@@ -138,7 +138,7 @@ git commit -m "feat(examples): add runnable Android and iOS smoke scenarios"
 - Consumes: `examples/android_smoke.yaml`, `examples/ios_smoke.yaml`, `verdict.agent_interface.cli.main`, `verdict.scenario_engine.schema.{ScenarioSpec, StepSpec}`, `verdict.domains.ime`
 - Produces: Community-ready `README.md` and `test_readme_has_quickstart_sections_honest_roadmap_and_valid_links` + `test_readme_yaml_and_cli_examples_match_live_interfaces` in `tests/test_examples_and_docs.py`
 
-- [ ] **Step 1: Write failing README contract and snippet validation tests in `tests/test_examples_and_docs.py`**
+- [x] **Step 1: Write failing README contract and snippet validation tests in `tests/test_examples_and_docs.py`**
 
 Add two tests to `tests/test_examples_and_docs.py`:
 - `test_readme_has_quickstart_sections_honest_roadmap_and_valid_links() -> None`:
@@ -151,12 +151,12 @@ Add two tests to `tests/test_examples_and_docs.py`:
   - Extracts every ` ```yaml ` code block in `README.md`, parses with `yaml.safe_load`, and validates mappings with `ScenarioSpec.model_validate` and lists with `[StepSpec.model_validate(item) for item in data]` (with `verdict.domains.ime` imported).
   - Extracts every `verdict ...` command line from ` ```bash ` code blocks in `README.md` (normalizing `uvx --from verdict-mobile verdict ...` to `verdict ...`, stripping inline comments/line continuations), and verifies subcommands and `--flag` names exist on the corresponding `click.Command` in `cli.main` (catching nonexistent options like `--version`).
 
-- [ ] **Step 2: Run pytest to verify the new README tests fail against the old `README.md` (RED)**
+- [x] **Step 2: Run pytest to verify the new README tests fail against the old `README.md` (RED)**
 
 Run: `.venv/bin/pytest tests/test_examples_and_docs.py -q`
 Expected: FAIL (`smartype` present in old `README.md` and missing quickstart/badges/mermaid/roadmap sections)
 
-- [ ] **Step 3: Rewrite `README.md` in ASD-STE100 style**
+- [x] **Step 3: Rewrite `README.md` in ASD-STE100 style**
 
 Update `README.md` with:
 1. Title, sharp 1-line hook, and 5 badges (CI `ci.yml`, PyPI `verdict-mobile`, Python `3.11+`, License `MIT`, GitHub Sponsors `divydvd`).
@@ -169,12 +169,12 @@ Update `README.md` with:
 8. `## iOS device tests` — preserves the exact heading referenced by `AGENTS.md`, documenting `verdict doctor ios`, `verdict run ... --platform ios`, `--device`, `--appium-url`, `--app`, `--capability`, `--capabilities-file`, and exit codes `0`/`1`/`2`/`3` using `com.example.app=/path/to/Example.app`.
 9. `## Development, contributing, and support` — local `.venv` setup and `pytest`/`ruff`/`mypy` commands, `--run-device` safety note, links to `CONTRIBUTING.md`, `SECURITY.md`, and `LICENSE`, and GitHub Sponsors link (`https://github.com/sponsors/divydvd`).
 
-- [ ] **Step 4: Run pytest and ruff to verify Task 2 passes (GREEN)**
+- [x] **Step 4: Run pytest and ruff to verify Task 2 passes (GREEN)**
 
 Run: `.venv/bin/pytest tests/test_examples_and_docs.py -q && .venv/bin/ruff check tests/test_examples_and_docs.py`
 Expected: PASS (`5 passed`) and `All checks passed!`
 
-- [ ] **Step 5: Commit Task 2**
+- [x] **Step 5: Commit Task 2**
 
 ```bash
 git add README.md tests/test_examples_and_docs.py
@@ -193,7 +193,7 @@ git commit -m "docs(readme): rewrite README as a 2-minute community quickstart"
 - Consumes: `examples/android_smoke.yaml`, `verdict.agent_interface.cli.main`
 - Produces: `docs/assets/demo.tape` and `test_demo_tape_uses_valid_vhs_directives_and_cli_commands` in `tests/test_examples_and_docs.py`
 
-- [ ] **Step 1: Write the failing VHS tape test in `tests/test_examples_and_docs.py`**
+- [x] **Step 1: Write the failing VHS tape test in `tests/test_examples_and_docs.py`**
 
 Add `test_demo_tape_uses_valid_vhs_directives_and_cli_commands() -> None`:
 - Reads `docs/assets/demo.tape` and asserts zero case-insensitive matches of `smartype` or `florisimeservice`.
@@ -201,21 +201,21 @@ Add `test_demo_tape_uses_valid_vhs_directives_and_cli_commands() -> None`:
 - Asserts `Output docs/assets/demo.gif` and `Require verdict` are present.
 - Extracts every `Type "..."` command: verifies `verdict --help`, `cat examples/android_smoke.yaml` (and checks that `examples/android_smoke.yaml` exists), and `verdict run examples/android_smoke.yaml ...` are present, and validates every `verdict` invocation's subcommand and options against `cli.main`.
 
-- [ ] **Step 2: Run pytest to verify the VHS tape test fails (RED)**
+- [x] **Step 2: Run pytest to verify the VHS tape test fails (RED)**
 
 Run: `.venv/bin/pytest tests/test_examples_and_docs.py -q`
 Expected: FAIL (`FileNotFoundError` for `docs/assets/demo.tape`)
 
-- [ ] **Step 3: Create `docs/assets/demo.tape`**
+- [x] **Step 3: Create `docs/assets/demo.tape`**
 
 Write `docs/assets/demo.tape` with `Output docs/assets/demo.gif`, `Require verdict`, terminal `Set` geometry/font/speed directives, and `Type` + `Enter` + `Sleep` steps showing `verdict --help`, `cat examples/android_smoke.yaml`, and `verdict run examples/android_smoke.yaml --output-dir verdict-report`.
 
-- [ ] **Step 4: Run full project test tier (GREEN)**
+- [x] **Step 4: Run full project test tier (GREEN)**
 
 Run: `.venv/bin/pytest -q && .venv/bin/ruff check . && .venv/bin/mypy src && git --no-pager diff --check origin/main..HEAD`
 Expected: all tests pass (`829 passed, 1 skipped`), `ruff` clean, `mypy` clean, `git diff --check` clean.
 
-- [ ] **Step 5: Commit Task 3**
+- [x] **Step 5: Commit Task 3**
 
 ```bash
 git add docs/assets/demo.tape tests/test_examples_and_docs.py
