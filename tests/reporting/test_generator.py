@@ -314,3 +314,155 @@ def test_generate_preserves_existing_assets_and_hardlinks_outside_cwd(tmp_path):
         "1-shot.png",
         "2-linked.log",
     ]
+
+
+def test_generate_resolves_external_file_symlink_in_output_assets_outside_cwd(tmp_path):
+    ext_shot = tmp_path / "external" / "shot.png"
+    ext_shot.parent.mkdir()
+    ext_shot.write_bytes(b"external-bytes")
+
+    out_dir = tmp_path / "nested" / "report_out"
+    (out_dir / "assets").mkdir(parents=True)
+    (out_dir / "assets" / "shot.png").symlink_to(ext_shot)
+
+    result = ScenarioResult(
+        passed=True,
+        attempts=1,
+        timeline=Timeline(
+            run_id="r-sym-file",
+            scenario_name="s",
+            events=[
+                TimelineEvent(
+                    timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                    step_id="0:tap",
+                    action="tap",
+                    passed=True,
+                    evidence_refs=[EvidenceRef(kind="screenshot", path=Path("assets/shot.png"))],
+                )
+            ],
+        ),
+    )
+
+    paths = ReportGenerator(out_dir).generate(result, formats=("json",))
+    data = json.loads(paths["json"].read_text())
+    assert data["timeline"]["events"][0]["evidence_refs"][0]["path"] == "assets/0-shot.png"
+    assert not (out_dir / "assets" / "shot.png").exists()
+    assert not (out_dir / "assets" / "0-shot.png").is_symlink()
+    assert (out_dir / "assets" / "0-shot.png").read_bytes() == b"external-bytes"
+    assert ext_shot.read_bytes() == b"external-bytes"
+
+
+def test_generate_resolves_refs_before_replacing_symlinked_assets_dir(tmp_path):
+    ext_assets = tmp_path / "external_assets"
+    ext_assets.mkdir()
+    ext_shot = ext_assets / "shot.png"
+    ext_shot.write_bytes(b"from-symlinked-dir")
+
+    out_dir = tmp_path / "nested" / "report_out"
+    out_dir.mkdir(parents=True)
+    (out_dir / "assets").symlink_to(ext_assets)
+
+    result = ScenarioResult(
+        passed=True,
+        attempts=1,
+        timeline=Timeline(
+            run_id="r-sym-dir",
+            scenario_name="s",
+            events=[
+                TimelineEvent(
+                    timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                    step_id="0:tap",
+                    action="tap",
+                    passed=True,
+                    evidence_refs=[EvidenceRef(kind="screenshot", path=Path("assets/shot.png"))],
+                )
+            ],
+        ),
+    )
+
+    paths = ReportGenerator(out_dir).generate(result, formats=("json",))
+    data = json.loads(paths["json"].read_text())
+    assert data["timeline"]["events"][0]["evidence_refs"][0]["path"] == "assets/0-shot.png"
+    assert not (out_dir / "assets").is_symlink()
+    assert (out_dir / "assets" / "0-shot.png").read_bytes() == b"from-symlinked-dir"
+    assert ext_shot.read_bytes() == b"from-symlinked-dir"
+
+
+def test_generate_caches_initial_resolutions_preventing_copy_shadowing(tmp_path, monkeypatch):
+    cwd_dir = tmp_path / "cwd"
+    (cwd_dir / "assets").mkdir(parents=True)
+    (cwd_dir / "assets" / "0-shot.png").write_bytes(b"cwd-bytes")
+    monkeypatch.chdir(cwd_dir)
+
+    ext_shot = tmp_path / "ext" / "shot.png"
+    ext_shot.parent.mkdir()
+    ext_shot.write_bytes(b"ext-bytes")
+
+    out_dir = tmp_path / "report_out"
+    result = ScenarioResult(
+        passed=True,
+        attempts=1,
+        timeline=Timeline(
+            run_id="r-shadow",
+            scenario_name="s",
+            events=[
+                TimelineEvent(
+                    timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                    step_id="0:tap",
+                    action="tap",
+                    passed=True,
+                    evidence_refs=[
+                        EvidenceRef(kind="screenshot", path=ext_shot),
+                        EvidenceRef(kind="screenshot", path=Path("assets/0-shot.png")),
+                    ],
+                )
+            ],
+        ),
+    )
+
+    paths = ReportGenerator(out_dir).generate(result, formats=("json",))
+    data = json.loads(paths["json"].read_text())
+    refs = [r["path"] for r in data["timeline"]["events"][0]["evidence_refs"]]
+    assert refs == ["assets/0-shot.png", "assets/1-0-shot.png"]
+    assert (out_dir / "assets" / "0-shot.png").read_bytes() == b"ext-bytes"
+    assert (out_dir / "assets" / "1-0-shot.png").read_bytes() == b"cwd-bytes"
+
+
+def test_generate_removes_stale_unrequested_report_files_when_reusing_output_dir(tmp_path):
+    shot1 = tmp_path / "src1" / "a.png"
+    shot1.parent.mkdir()
+    shot1.write_bytes(b"shot-1")
+    shot2 = tmp_path / "src2" / "b.png"
+    shot2.parent.mkdir()
+    shot2.write_bytes(b"shot-2")
+
+    def _res(run_id: str, shot: Path) -> ScenarioResult:
+        return ScenarioResult(
+            passed=True,
+            attempts=1,
+            timeline=Timeline(
+                run_id=run_id,
+                scenario_name="s",
+                events=[
+                    TimelineEvent(
+                        timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                        step_id="0:tap",
+                        action="tap",
+                        passed=True,
+                        evidence_refs=[EvidenceRef(kind="screenshot", path=shot)],
+                    )
+                ],
+            ),
+        )
+
+    out_dir = tmp_path / "reused"
+    ReportGenerator(out_dir).generate(_res("r1", shot1))
+    assert (out_dir / "report.html").exists()
+    assert (out_dir / "report.md").exists()
+    assert (out_dir / "report.json").exists()
+
+    ReportGenerator(out_dir).generate(_res("r2", shot2), formats=("json",))
+    assert (out_dir / "report.json").exists()
+    assert not (out_dir / "report.html").exists()
+    assert not (out_dir / "report.md").exists()
+    assert sorted(p.name for p in (out_dir / "assets").iterdir()) == ["0-b.png"]
