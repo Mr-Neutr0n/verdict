@@ -1,6 +1,8 @@
 # Field text verification
 
-Last verified: 2026-12-05, source and host tests only. Physical verification remains deferred.
+Last verified: 2026-12-05
+
+Scope: source and host tests only. Physical verification remains deferred.
 
 ## Abstract
 Verdict checks the preview field after keyboard input.
