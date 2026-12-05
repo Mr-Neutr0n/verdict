@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+import importlib
+import importlib.metadata
+import subprocess
+import tomllib
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _pyproject() -> dict[str, object]:
+    return tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def test_pyproject_declares_verdict_mobile_and_pypi_metadata() -> None:
+    data = _pyproject()
+    project = data["project"]
+    assert isinstance(project, dict)
+
+    assert project["name"] == "verdict-mobile"
+    assert project["license"] == "MIT"
+    assert project["authors"] == [{"name": "Divy Dwivedi"}]
+    assert isinstance(project["keywords"], list) and len(project["keywords"]) >= 3
+    classifiers = project["classifiers"]
+    assert isinstance(classifiers, list)
+    assert "License :: OSI Approved :: MIT License" in classifiers
+    assert "Typing :: Typed" in classifiers
+    assert "Programming Language :: Python :: 3.11" in classifiers
+    assert "Programming Language :: Python :: 3.12" in classifiers
+    assert "Programming Language :: Python :: 3.13" in classifiers
+
+    urls = project["urls"]
+    assert isinstance(urls, dict)
+    for key in ("Homepage", "Repository", "Documentation", "Issues", "Funding"):
+        assert key in urls and isinstance(urls[key], str) and urls[key].startswith("https://")
+    assert urls["Funding"] == "https://github.com/sponsors/divydvd"
+
+    assert project["scripts"] == {"verdict": "verdict.agent_interface.cli:main"}
+    tool = data["tool"]
+    assert isinstance(tool, dict)
+    assert tool["hatch"]["build"]["targets"]["wheel"]["packages"] == ["src/verdict"]  # type: ignore[index]
+
+
+def test_installed_distribution_exposes_verdict_package_cli_and_py_typed() -> None:
+    module = importlib.import_module("verdict")
+    assert module.__file__ is not None
+    py_typed = REPO_ROOT / "src" / "verdict" / "py.typed"
+    assert py_typed.is_file()
+
+    dist = importlib.metadata.distribution("verdict-mobile")
+    assert dist.metadata["Name"] == "verdict-mobile"
+
+    scripts = {
+        ep.name: ep.value
+        for ep in importlib.metadata.entry_points(group="console_scripts")
+        if ep.dist is not None and ep.dist.name == "verdict-mobile"
+    }
+    assert scripts == {"verdict": "verdict.agent_interface.cli:main"}
+
+
+@pytest.mark.parametrize(
+    "ignored_path",
+    [
+        ".idea/workspace.xml",
+        "verdict-report/report.html",
+        ".coverage.worker1",
+        ".env",
+        ".env.local",
+    ],
+)
+def test_gitignore_ignores_ide_reports_coverage_and_env_files(ignored_path: str) -> None:
+    proc = subprocess.run(
+        ["git", "check-ignore", "-q", ignored_path],
+        cwd=REPO_ROOT,
+        check=False,
+    )
+    assert proc.returncode == 0, f"{ignored_path} should be ignored by .gitignore"
+
+
+def test_gitignore_does_not_ignore_package_files() -> None:
+    proc = subprocess.run(
+        ["git", "check-ignore", "-q", "src/verdict/py.typed"],
+        cwd=REPO_ROOT,
+        check=False,
+    )
+    assert proc.returncode == 1
