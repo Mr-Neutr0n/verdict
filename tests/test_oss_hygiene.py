@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.metadata
+import json
 import os
 import subprocess
 import sys
@@ -211,3 +212,210 @@ def test_release_workflow_uses_pypi_trusted_publishing_and_tag_guard() -> None:
     assert upload_step["with"]["path"] == download_step["with"]["path"]
     uses = [str(s.get("uses", "")) for s in publish_steps]
     assert any(u.startswith("pypa/gh-action-pypi-publish@") for u in uses)
+
+
+def _extract_inline_python(step: dict[str, object]) -> str:
+    lines = str(step["run"]).strip().splitlines()
+    assert lines[0].startswith(("python - <<'PY'", "python3 - <<'PY'"))
+    assert lines[-1] == "PY"
+    return "\n".join(lines[1:-1])
+
+
+def _write_fake_gh(bin_dir: Path, capture_file: Path) -> None:
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    gh_path = bin_dir / "gh"
+    gh_path.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        f"Path({str(capture_file)!r}).write_text(\n"
+        "    json.dumps({\n"
+        '        "argv": sys.argv[1:],\n'
+        '        "gh_token": os.environ.get("GH_TOKEN"),\n'
+        '        "gh_repo": os.environ.get("GH_REPO"),\n'
+        "    }),\n"
+        '    encoding="utf-8",\n'
+        ")\n",
+        encoding="utf-8",
+    )
+    gh_path.chmod(0o755)
+
+
+def test_github_release_notes_config_defines_categories_and_excludes_bots() -> None:
+    release_cfg = yaml.safe_load(
+        (REPO_ROOT / ".github" / "release.yml").read_text(encoding="utf-8")
+    )
+    assert isinstance(release_cfg, dict)
+    changelog = release_cfg["changelog"]
+    assert isinstance(changelog, dict)
+
+    exclude = changelog["exclude"]
+    assert isinstance(exclude, dict)
+    authors = exclude["authors"]
+    assert isinstance(authors, list)
+    for bot in ("dependabot[bot]", "github-actions[bot]", "renovate[bot]"):
+        assert bot in authors
+    labels = exclude["labels"]
+    assert isinstance(labels, list) and "ignore-for-release" in labels
+
+    categories = changelog["categories"]
+    assert isinstance(categories, list) and len(categories) >= 4
+    for category in categories:
+        assert isinstance(category, dict)
+        assert isinstance(category.get("title"), str) and category["title"].strip()
+        cat_labels = category.get("labels")
+        assert isinstance(cat_labels, list) and all(
+            isinstance(label, str) and label.strip() for label in cat_labels
+        )
+    assert categories[-1]["labels"] == ["*"]
+
+
+def test_release_workflow_github_release_job_isolates_permissions_and_avoids_injection() -> None:
+    rel = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    )
+    assert rel["permissions"] == {"contents": "read"}
+    assert rel["jobs"]["publish"]["permissions"] == {"id-token": "write", "contents": "read"}
+
+    build_steps = [s for s in rel["jobs"]["build"]["steps"] if isinstance(s, dict)]
+    upload_step = next(
+        s for s in build_steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")
+    )
+
+    gh_job = rel["jobs"]["github-release"]
+    assert gh_job["needs"] == "publish"
+    assert gh_job["runs-on"] == "ubuntu-latest"
+    assert gh_job["permissions"] == {"contents": "write"}
+    assert "environment" not in gh_job
+
+    gh_steps = [s for s in gh_job["steps"] if isinstance(s, dict)]
+    assert all(not str(s.get("uses", "")).startswith("actions/checkout") for s in gh_steps)
+
+    download_step = next(
+        s for s in gh_steps if str(s.get("uses", "")).startswith("actions/download-artifact@")
+    )
+    assert download_step["with"]["name"] == upload_step["with"]["name"]
+    assert download_step["with"]["path"] == upload_step["with"]["path"] == "dist/"
+
+    run_steps = [s for s in gh_steps if "run" in s]
+    assert len(run_steps) == 1
+    release_step = run_steps[0]
+    assert "${{" not in str(release_step["run"])
+    assert release_step["env"] == {
+        "GH_TOKEN": "${{ github.token }}",
+        "GH_REPO": "${{ github.repository }}",
+        "TAG": "${{ github.ref_name }}",
+    }
+
+
+def _run_github_release_script(
+    tmp_path: Path,
+    *,
+    tag: str = "v0.1.0",
+    gh_repo: str = "divydvd/verdict",
+    create_assets: bool = True,
+) -> tuple[subprocess.CompletedProcess[str], Path]:
+    rel = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    )
+    gh_steps = [s for s in rel["jobs"]["github-release"]["steps"] if isinstance(s, dict)]
+    py_code = _extract_inline_python(next(s for s in gh_steps if "run" in s))
+
+    capture_file = tmp_path / "gh_call.json"
+    bin_dir = tmp_path / "bin"
+    _write_fake_gh(bin_dir, capture_file)
+
+    work_dir = tmp_path / "work"
+    dist_dir = work_dir / "dist"
+    dist_dir.mkdir(parents=True)
+    if create_assets:
+        (dist_dir / "verdict_mobile-0.1.0-py3-none-any.whl").write_bytes(b"wheel")
+        (dist_dir / "verdict_mobile-0.1.0.tar.gz").write_bytes(b"sdist")
+
+    proc = subprocess.run(
+        [sys.executable, "-c", py_code],
+        cwd=work_dir,
+        env={
+            **os.environ,
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+            "GH_TOKEN": "test-gh-token",
+            "GH_REPO": gh_repo,
+            "TAG": tag,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc, capture_file
+
+
+@pytest.mark.parametrize(
+    ("tag", "expect_prerelease"),
+    [
+        ("v0.1.0", False),
+        ("v1.2.3.post1", False),
+        ("v1.2.3-1", False),
+        ("v0.1.0a1", True),
+        ("v0.1.0b2", True),
+        ("v0.1.0rc1", True),
+        ("v0.1.0-rc.1", True),
+        ("v0.1.0.dev1", True),
+        ("v0.1.0.post1.dev2", True),
+        ("v1!0.2.0a0", True),
+    ],
+)
+def test_release_workflow_github_release_script_publishes_assets_and_marks_prereleases(
+    tmp_path: Path,
+    tag: str,
+    expect_prerelease: bool,
+) -> None:
+    proc, capture_file = _run_github_release_script(tmp_path, tag=tag)
+    assert proc.returncode == 0, proc.stderr
+
+    recorded = json.loads(capture_file.read_text(encoding="utf-8"))
+    expected_argv = [
+        "release",
+        "create",
+        tag,
+        "dist/verdict_mobile-0.1.0-py3-none-any.whl",
+        "dist/verdict_mobile-0.1.0.tar.gz",
+        "--repo",
+        "divydvd/verdict",
+        "--verify-tag",
+        "--generate-notes",
+    ]
+    if expect_prerelease:
+        expected_argv.append("--prerelease")
+    assert recorded == {
+        "argv": expected_argv,
+        "gh_token": "test-gh-token",
+        "gh_repo": "divydvd/verdict",
+    }
+
+
+@pytest.mark.parametrize("bad_tag", ["0.1.0", "--draft", "v0.1.0+local1", "vnot-a-version"])
+def test_release_workflow_github_release_script_rejects_invalid_tags(
+    tmp_path: Path,
+    bad_tag: str,
+) -> None:
+    proc, capture_file = _run_github_release_script(tmp_path, tag=bad_tag)
+    assert proc.returncode != 0
+    assert not capture_file.exists()
+
+
+def test_release_workflow_github_release_script_rejects_empty_repo_or_dist(
+    tmp_path: Path,
+) -> None:
+    empty_repo_proc, empty_repo_capture = _run_github_release_script(
+        tmp_path / "empty_repo",
+        gh_repo="",
+    )
+    assert empty_repo_proc.returncode != 0
+    assert not empty_repo_capture.exists()
+
+    empty_dist_proc, empty_dist_capture = _run_github_release_script(
+        tmp_path / "empty_dist",
+        create_assets=False,
+    )
+    assert empty_dist_proc.returncode != 0
+    assert not empty_dist_capture.exists()
