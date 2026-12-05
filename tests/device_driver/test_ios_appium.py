@@ -190,29 +190,29 @@ def test_wait_for_returns_true_when_found_and_false_on_timeout(tmp_path):
 
 def test_lifecycle_uses_bundle_id_commands(tmp_path):
     driver, session = make_driver(tmp_path)
-    driver.install("/apps/SmarType.app")
-    driver.uninstall("com.example.smartype")
-    driver.launch("com.example.smartype", activity=".Ignored")
+    driver.install("/apps/ExampleApp.app")
+    driver.uninstall("com.example.app")
+    driver.launch("com.example.app", activity=".Ignored")
     assert session.calls[-3:] == [
-        ("script", "mobile: installApp", {"app": "/apps/SmarType.app"}),
-        ("script", "mobile: removeApp", {"bundleId": "com.example.smartype"}),
-        ("script", "mobile: activateApp", {"bundleId": "com.example.smartype"}),
+        ("script", "mobile: installApp", {"app": "/apps/ExampleApp.app"}),
+        ("script", "mobile: removeApp", {"bundleId": "com.example.app"}),
+        ("script", "mobile: activateApp", {"bundleId": "com.example.app"}),
     ]
 
 
 def test_clear_data_uninstalls_and_installs_again(tmp_path):
-    driver, session = make_driver(tmp_path, app_paths={"com.example.smartype": "/apps/SmarType.app"})
-    driver.clear_data("com.example.smartype")
+    driver, session = make_driver(tmp_path, app_paths={"com.example.app": "/apps/ExampleApp.app"})
+    driver.clear_data("com.example.app")
     assert session.calls[-2:] == [
-        ("script", "mobile: removeApp", {"bundleId": "com.example.smartype"}),
-        ("script", "mobile: installApp", {"app": "/apps/SmarType.app"}),
+        ("script", "mobile: removeApp", {"bundleId": "com.example.app"}),
+        ("script", "mobile: installApp", {"app": "/apps/ExampleApp.app"}),
     ]
 
 
 def test_clear_data_without_app_path_raises(tmp_path):
     driver, session = make_driver(tmp_path)
     with pytest.raises(DriverError, match="app_paths"):
-        driver.clear_data("com.example.smartype")
+        driver.clear_data("com.example.app")
     assert not [call for call in session.calls if call[0] == "script"]
 
 
@@ -467,20 +467,20 @@ def test_uninstall_raises_when_remove_app_returns_false(tmp_path):
     driver, session = make_driver(tmp_path)
     _script_returning(session, False)
     with pytest.raises(DriverError, match="could not remove"):
-        driver.uninstall("com.example.smartype")
+        driver.uninstall("com.example.app")
 
 
 def test_uninstall_accepts_true(tmp_path):
     driver, session = make_driver(tmp_path)
     _script_returning(session, True)
-    driver.uninstall("com.example.smartype")
+    driver.uninstall("com.example.app")
 
 
 def test_clear_data_stops_before_install_when_removal_fails(tmp_path):
-    driver, session = make_driver(tmp_path, app_paths={"com.example.smartype": "/apps/SmarType.app"})
+    driver, session = make_driver(tmp_path, app_paths={"com.example.app": "/apps/ExampleApp.app"})
     _script_returning(session, False)
     with pytest.raises(DriverError):
-        driver.clear_data("com.example.smartype")
+        driver.clear_data("com.example.app")
     assert [call[1] for call in session.calls if call[0] == "script"] == ["mobile: removeApp"]
 
 

@@ -1,10 +1,10 @@
-# SmarType Agentic Mobile Testing Platform — Architecture v1.0 (Frozen)
+# Verdict Agentic Mobile Testing Platform — Architecture v1.0 (Frozen)
 
 **Status:** Frozen. This document defines Architecture v1.0. Implementation should follow it.
 Modify only when implementation uncovers a genuine architectural flaw — not because an
 alternative design would also work.
 
-**Repo:** standalone, single repository (e.g. `verdict`), separate from `smartype/`.
+**Repo:** standalone, single repository (`verdict`), separate from any target mobile app repository.
 Naming is not architecturally significant and can change without invalidating this document.
 
 **Changelog:**
@@ -34,7 +34,7 @@ that is the calling agent's job. What makes this platform agentic is: (a) LLM-ba
 where deterministic checks aren't sufficient, (b) a rich, introspectable, agent-callable
 interface (§9) that lets an external agent compose novel test strategies at runtime instead of
 only running canned end-to-end scripts, and (c) an explicit (deferred) path to autonomous UI
-exploration (§3.5). It is intentionally *not* a black box that decides on its own what SmarType
+exploration (§3.5). It is intentionally *not* a black box that decides on its own what app
 features need testing.
 
 **Non-goals:** we are not building a new UI automation protocol, a new device-control transport,
@@ -56,7 +56,7 @@ doubt during implementation, defer to these over local convenience.
    Reporting, LLM layer, and Agent Interface are platform-agnostic. See ADR-0005, ADR-0007.
 4. **Everything extensible is a plugin behind a `Protocol` + registry**, not an if/else ladder.
    See §7.
-5. **Small core, optional extensions.** Phase 1 ships the minimum that makes SmarType testing
+5. **Small core, optional extensions.** Phase 1 ships the minimum that makes mobile and IME testing
    genuinely useful. Advanced capabilities are explicitly deferred or rejected until a real need
    is demonstrated (§15) — not spec'd in detail speculatively.
 6. **Reproducibility over cleverness.** Every run produces a replayable, inspectable Timeline
@@ -71,7 +71,7 @@ was insufficient, what problem the proposal solves, the tradeoffs, and phase pla
 
 - **Why v0.1 was insufficient:** it only executes predefined scenarios; nothing determines *what*
   should be tested. Taken literally, "planning engine" would mean building an AI that reasons over
-  the SmarType codebase to invent test coverage.
+  the target app codebase to invent test coverage.
 - **Problem with building it in-framework:** this duplicates exactly what an AI coding agent with
   repo access (Claude Code, Codex, Gemini CLI) already does well. Building a second, weaker
   planning brain inside the testing tool adds substantial complexity, cost, and non-determinism
@@ -185,14 +185,14 @@ was insufficient, what problem the proposal solves, the tradeoffs, and phase pla
   new capability and is deferred alongside Exploration Mode (§3.5), since they share the same use case.
 - **Phase:** Timeline formalization — Phase 1. Timeline→scenario compiler — Phase 4.
 
-### 3.8 SmarType-specific intelligence (IME domain module) — **Accepted, restructures Phase 1 layout**
+### 3.8 IME domain intelligence (IME domain module) — **Accepted, restructures Phase 1 layout**
 
 - **Why v0.1 was insufficient:** IME-specific knowledge (autocorrect, AI suggestions, clipboard
   suggestions, language switching, gesture typing, themes) was scattered across generic-looking
   `assertions/keyboard.py`, `assertions/suggestions.py`, etc., indistinguishable from
   platform-generic assertions like `app_did_not_crash`.
 - **Problem solved:** a dedicated `domains/ime/` package groups IME-specific Selectors (known
-  resource ids for SmarType's suggestion strip, AI overlay, clipboard chip, and language-switch
+  resource ids for an IME's suggestion strip, AI overlay, clipboard chip, and language-switch
   key; see `docs/ime-selector-contract.md`), Actions (`trigger_autocorrect`, `select_suggestion`, `swipe_type`), and
   Assertions (`autocorrect_applied`, `suggestion_contains`, `clipboard_suggestion_shown`,
   `theme_matches`, `language_switched`) — separated from truly generic, reusable assertions
@@ -253,7 +253,7 @@ was insufficient, what problem the proposal solves, the tradeoffs, and phase pla
 | Cross-platform driver for iOS | **Reuse (Phase 4)** | Appium (XCUITest driver) | De facto standard for iOS. Not adopted for Android v1 — see ADR-0002. |
 | Visual diffing / image assertions | **Reuse** | OpenCV (`opencv-python`) | Template matching, pixel-diff, and pre-cropping regions before sending to the LLM. |
 | Emulator lifecycle | **Reuse** | Android Emulator console / `avdmanager` / `emulator -avd` | Standard tooling. |
-| Scenario DSL, IME domain module, Assertion Library, Evidence Collector/Timeline, Report Generator, Regression Planner, Performance Engine (mem/cpu), LLM Verification Layer, Agent Interface, Plugin Registry | **Build** | — | SmarType/IME-specific domain knowledge and agent-facing contracts that don't exist anywhere else — the platform's actual value-add. |
+| Scenario DSL, IME domain module, Assertion Library, Evidence Collector/Timeline, Report Generator, Regression Planner, Performance Engine (mem/cpu), LLM Verification Layer, Agent Interface, Plugin Registry | **Build** | — | Mobile/IME-specific domain knowledge and agent-facing contracts that don't exist anywhere else — the platform's actual value-add. |
 
 ## 5. High-Level Architecture
 
@@ -403,8 +403,8 @@ class DeviceDriver(InputDriver, AppLifecycleDriver, DiagnosticsDriver, Protocol)
   ```yaml
   - action: select_keyboard
     keyboard:
-      android: "bha.keys.smartype.debug/bha.keys.smartype.FlorisImeService"
-      ios: "SmarType"
+      android: "com.example.keyboard.debug/com.example.keyboard.ExampleImeService"
+      ios: "Example Keyboard"
     selector: {resource_id: "keyboard_view"}
   ```
 
@@ -445,7 +445,7 @@ AssertionResult(passed: bool, message: str, evidence_refs: list[EvidenceRef])
 
 - `assertions/` — generic, platform/domain-agnostic: `app_did_not_crash` (logcat crash-signature
   scan), `latency_under(ms)`, `screenshot_captured`.
-- `domains/ime/` — SmarType/IME-specific bundle (selectors + actions + assertions together, as a
+- `domains/ime/` — IME-specific bundle (selectors + actions + assertions together, as a
   self-contained plugin package, see §3.8, §7): `keyboard_visible`, `ai_suggestion_visible`,
   `text_inserted`, `clipboard_updated`, `autocorrect_applied`, `suggestion_contains`,
   `clipboard_suggestion_shown`, `theme_matches`, `language_switched`.
@@ -560,8 +560,8 @@ Built-ins self-register at import time. External plugins register via a
 standard Python packaging mechanism, no custom plugin-loading protocol invented.
 
 `domains/ime/` is itself structured as a plugin bundle (a package that registers its Selectors,
-Actions, and Assertions on import) — establishing the pattern future domain packages (should the
-platform ever generalize beyond SmarType) would follow.
+Actions, and Assertions on import or `register()`) — establishing the pattern future domain packages
+would follow.
 
 **Explicitly rejected:** a plugin marketplace, versioned/signed plugin manifests, or execution
 sandboxing for third-party plugins. At this project's scale, a simple in-process registry is
@@ -634,7 +634,7 @@ Only `device_driver/` is platform-specific, and as of v1.0 it's decomposed (§3.
   `DiagnosticsDriver` plus a platform-appropriate lifecycle protocol (`WebLifecycleDriver` with
   `navigate`/`clear_cookies` instead of `install`/`uninstall`) — accommodated by the decomposition
   without forcing fake implementations of mobile-only methods. No code for this ships until there's
-  a concrete SmarType desktop/web surface to test.
+  a concrete desktop/web surface to test.
 
 Everything above the driver layer (Scenario Engine, Regression Planner, Assertion Library,
 Evidence/Timeline, Performance Engine, Report Generator, LLM layer, Agent Interface) is unchanged
@@ -663,7 +663,7 @@ verdict/
 │   │   ├── latency.py               # latency_under
 │   │   └── visual.py                # screenshot_captured
 │   ├── domains/
-│   │   └── ime/                     # SmarType-specific plugin bundle
+│   │   └── ime/                     # IME-specific plugin bundle
 │   │       ├── selectors.py
 │   │       ├── actions.py
 │   │       └── assertions.py        # keyboard/suggestions/clipboard/theme/language
@@ -696,7 +696,7 @@ verdict/
 │       ├── config.py
 │       ├── session.py
 │       └── exceptions.py
-├── scenarios/                        # reference SmarType scenarios
+├── scenarios/                        # reference mobile/IME scenarios
 │   ├── keyboard/
 │   ├── ai_suggestions/
 │   └── clipboard/
@@ -712,11 +712,11 @@ verdict/
 ```yaml
 name: ai_suggestion_appears_after_typo
 covers:
-  - "app/src/main/kotlin/bha/keys/smartype/ime/nlp/**"
-  - "app/src/main/kotlin/bha/keys/smartype/ime/nlp/ai/**"
+  - "app/src/main/kotlin/com/example/keyboard/ime/nlp/**"
+  - "app/src/main/kotlin/com/example/keyboard/ime/nlp/ai/**"
 tags: [smoke, ai_suggestions]
 variables:
-  target_app: bha.keys.smartype.debug
+  target_app: com.example.keyboard.debug
 steps:
   - action: install
     path: ${apk_path}
@@ -794,7 +794,7 @@ speculative detail):
 - **Timeline → scenario compiler** (record & playback) (§3.7) — Phase 4, pairs with Exploration Mode.
 - **iOS driver** (§10) — Phase 4; design is accommodated now, no implementation yet.
 - **Desktop / Web drivers** (§10) — indefinitely deferred; design accommodated, no concrete
-  SmarType desktop/web product surface yet.
+  desktop/web target surface yet.
 - **FPS / battery profiling** (§3.4, §6.5) — indefinitely deferred; high effort, low relevance for
   an IME, easy to produce untrustworthy data. Revisit only given a concrete bug/need.
 

@@ -102,7 +102,7 @@ Read the architecture documents for module boundaries and design records:
 | iOS Appium XCUITest driver + `verdict doctor ios` | Phase 1 | **Shipped** | Physical iPhone and Simulator support via `verdict-mobile[ios]` ([ADR-0009](docs/adr/0009-ios-driver-appium-xcuitest.md)) |
 | Android `verdict baseline` and `verdict restore` | Phase 1 | **Shipped** | Pretest APK, app-data checksums, display settings, and safe keyboard state restore |
 | Custom keyboard (IME) domain plugin (`verdict.domains.ime`) | Phase 1 | **Shipped** | `select_keyboard`, key-by-key typing, autocorrect, suggestion strip, swipe typing, and IME assertions |
-| JSON, Markdown, and HTML reports + `FakeDeviceDriver` | Phase 1 | **Shipped** | Structured step timelines, portable reports, and fast unit tests without hardware |
+| JSON, Markdown, and HTML reports + `FakeDeviceDriver` | Phase 1 | **Shipped** | Structured step timelines, portable `assets/` reports, and fast unit tests without hardware |
 | Vision / LLM assertions (`screen_matches_intent`) | Phase 2 | **Roadmap** | Opt-in multimodal judgment with token budgets and deterministic-first fallback |
 | Performance collectors and deterministic regression planner | Phase 2 | **Roadmap** | `gfxinfo` / memory collectors and `covers`-based scenario selection from diffs |
 | MCP server for AI coding agents | Phase 3 | **Roadmap** | Expose `run_scenario`, `doctor`, and structured failure artifacts over Model Context Protocol |
@@ -144,12 +144,13 @@ Verdict includes a first-class IME domain plugin (`verdict.domains.ime`) and a c
 
 `verdict baseline` records an Android phone's state for one package before a device test.
 
-> **Caution:** Pass a private `--dir` folder (mode `700`, outside any Git repository, with no existing `baseline.json`). Keep exactly one unlocked physical Android phone connected on user `0`.
+> **Caution:** Pass a private `--dir` folder (mode `700`, outside any Git repository, with no existing `baseline.json`). Keep exactly one unlocked physical Android phone connected on user `0`; emulators (`emulator-*`) are rejected by default unless you pass `--allow-emulator`.
 
 ```bash
-verdict baseline com.example.app.debug --packages-prefix com.example.app --dir "$EVIDENCE"
+verdict baseline com.example.app.debug --packages-prefix com.example.app --dir "$EVIDENCE" [--allow-emulator]
 ```
 
+- Rejects `emulator-*` targets by default unless `--allow-emulator` is passed.
 - Records installed package versions, the pulled pretest APK with its SHA-256, keyboard and display settings, and debuggable app data via `run-as` with per-file checksums.
 - Switches to another enabled keyboard before backup so the IME process does not mutate files mid-copy. The fallback keyboard stays active until `select_keyboard` or `verdict restore` runs.
 - Exit `0`: baseline saved. Exit `2`: `BLOCKED: <reason>` with the phone left unchanged.
@@ -157,10 +158,10 @@ verdict baseline com.example.app.debug --packages-prefix com.example.app --dir "
 After the test, `verdict restore` returns the phone to the recorded state:
 
 ```bash
-verdict restore com.example.app.debug --dir "$EVIDENCE" --result PASS
+verdict restore com.example.app.debug --dir "$EVIDENCE" --result PASS [--allow-emulator]
 ```
 
-- Pass `--result PASS`, `--result FAIL`, or `--result BLOCKED` (and optional `--keep-backup`).
+- Pass `--result PASS`, `--result FAIL`, or `--result BLOCKED` (plus optional `--keep-backup` and `--allow-emulator`; emulators are rejected by default unless `--allow-emulator` is passed).
 - After `PASS`, Verdict keeps the tested APK installed. After `FAIL` or `BLOCKED`, Verdict restores the pretest APK without downgrading and uninstalls only packages that were absent at baseline.
 - Restores debuggable app data, removes files created after baseline, restores display and keyboard settings, and prints a `| item | baseline | final | equal |` verification table.
 - Exit `0`: state matches baseline and backups are removed (unless `--keep-backup` is set). Exit `1`: a difference remains and backups stay on disk. Exit `2`: `BLOCKED: <reason>`.

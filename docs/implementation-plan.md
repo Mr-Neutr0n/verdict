@@ -1,12 +1,12 @@
-# Implementation Plan — SmarType Agentic Mobile Testing Platform
+# Implementation Plan — Verdict Agentic Mobile Testing Platform
 
-Companion to [`architecture.md`](agentic-testing-platform-architecture.md) (frozen v1.0). This
+Companion to [`architecture.md`](architecture.md) (frozen v1.0). This
 document sequences the build. Sizing is relative (S/M/L/XL), not calendar time — actual duration
 depends on team size and is deliberately not fabricated here.
 
 ## Phase 1 — Core Execution Substrate (Android)
 
-Goal: a working `smartype-test run scenario.yaml` CLI that installs a debug SmarType build,
+Goal: a working `verdict run scenario.yaml` CLI that installs a debug app or IME build,
 executes a scenario against a real device/emulator, checks IME-specific assertions, and produces
 a report. No LLM, no MCP, single device.
 
@@ -18,14 +18,14 @@ a report. No LLM, no MCP, single device.
 | M1.4 | `AndroidUiautomator2Driver` (uiautomator2 + adbutils) | M | M1.1 |
 | M1.5 | Evidence Collector + `Timeline` | M | M1.3, M1.4 |
 | M1.6 | Generic Assertion Library: `app_did_not_crash`, `latency_under`, `screenshot_captured` | S | M1.3 |
-| M1.7 | `domains/ime/` plugin bundle (selectors/actions/assertions), validated against a real SmarType debug build | L | M1.4, M1.5, M1.6 |
+| M1.7 | `domains/ime/` plugin bundle (selectors/actions/assertions), validated against a real Android IME debug build | L | M1.4, M1.5, M1.6 |
 | M1.8 | Report Generator: JSON renderer first (simplest, most testable), then Markdown, then HTML | M | M1.5 |
-| M1.9 | CLI (`smartype-test run`) | S | M1.7, M1.8 |
+| M1.9 | CLI (`verdict run`) | S | M1.7, M1.8 |
 
 **Dependency notes:** M1.3 is built and fully unit-tested against `FakeDeviceDriver` before
 `AndroidUiautomator2Driver` exists — this keeps the fast unit-test suite decoupled from device
 availability from day one. M1.4 and M1.3 can proceed in parallel once M1.1 is done. M1.7 is the
-milestone that actually proves the platform is useful for SmarType — it requires a real device/
+milestone that proves the platform against a real Android IME — it requires a real device/
 emulator and a debug APK.
 
 **Testing strategy:**
@@ -36,14 +36,14 @@ emulator and a debug APK.
   `FakeDeviceDriver` and `AndroidUiautomator2Driver`, the latter behind an `@requires_device`
   marker (skipped unless a device/emulator is attached). Guarantees the real driver satisfies the
   protocol's actual semantics, not just its type signature.
-- **Integration tests**: a small set of real `domains/ime` scenarios run against a debug SmarType
+- **Integration tests**: a small set of real `domains/ime` scenarios run against a debug IME
   build on one emulator API level in CI. Deliberately minimal matrix for v1 — expand only if a
   specific API-level bug motivates it.
 - **Golden-file tests** for Report Generator: a fixed `Timeline` fixture rendered to MD/HTML/JSON
   and diffed against committed golden files — catches template regressions without a live run.
 
-**Exit criteria:** `smartype-test run scenarios/ai_suggestions/typo_correction.yaml` passes
-end-to-end against a real SmarType debug build on an emulator, produces a Timeline and all three
+**Exit criteria:** `verdict run scenarios/ai_suggestions/typo_correction.yaml` passes
+end-to-end against a real Android IME debug build on an emulator, produces a Timeline and all three
 report formats, and the full unit + contract test suite is green in CI.
 
 ## Phase 2 — Verification Intelligence
@@ -87,14 +87,14 @@ Goal: any MCP-compatible coding agent can drive the platform end-to-end.
 | M3.1 | Session model: `start_session`/`end_session`, explicit `session_id` threaded through all calls | S | Phase 1 |
 | M3.2 | Introspection tools: `list_scenarios`, `describe_scenario`, `list_capabilities`, `list_devices` | S | M3.1 |
 | M3.3 | MCP server wrapping the proven CLI core: `run_scenario`, `verify_*`, `collect_evidence`, `analyze_failure`, `plan_regression` | M | M3.1, M3.2, Phase 2 |
-| M3.4 | End-to-end validation: drive real SmarType scenarios from Claude Code | M | M3.3 |
+| M3.4 | End-to-end validation: drive real mobile scenarios from Claude Code | M | M3.3 |
 
 **Testing strategy:**
 - MCP tool schema tests: valid JSON schema per tool, round-trip serialization of results.
 - Scripted "agent simulation" tests: a harness calls tools in sequence (`start_session` →
   `run_scenario` → `analyze_failure` → `end_session`) and asserts on structured results — the
   primary regression suite for the agent-facing contract.
-- Manual dogfood: Claude Code actually drives a real session against a SmarType debug build before
+- Manual dogfood: Claude Code drives a live session against a real debug build before
   Phase 3 is considered done — required exit criterion, not optional polish.
 
 **Exit criteria:** from a live Claude Code session, an agent can call `list_scenarios`, run one,
@@ -103,7 +103,7 @@ out-of-band documentation beyond the tool schemas themselves.
 
 ## iOS driver track (current)
 
-The owner asked to start the iOS driver now. Thus it moves ahead of its Phase 4 slot
+Real-device iOS coverage is needed now, so the iOS driver moves ahead of its Phase 4 slot
 ([ADR-0009](adr/0009-ios-driver-appium-xcuitest.md)). This track runs in parallel with
 Phases 2-3. The unit tests use fakes and need no iPhone.
 
@@ -114,7 +114,7 @@ Phases 2-3. The unit tests use fakes and need no iPhone.
 | I.3 | Selectors on iOS: field mapping, per-platform selector variants, scenario `platforms` field | M | I.2 |
 | I.4 | CLI `--platform` / `--appium-url`, `verdict doctor ios` | S | I.2 |
 | I.5 | Test guard: block iOS device tools without `--run-device` | S | I.2 |
-| I.6 | SmarType keyboard actions on iOS, `select_keyboard` | M | I.3, an iOS build of SmarType |
+| I.6 | IME keyboard actions on iOS, `select_keyboard` | M | I.3, an iOS keyboard app build |
 
 ## Phase 4 — Advanced / Exploratory (optional)
 
@@ -132,9 +132,9 @@ Testing strategy for these will be defined at the point each is actually scoped.
 
 - **CI**: Phase 1 unit/contract tests run on every PR; device-dependent integration tests run on
   an emulator in CI (single API level for v1). Live-LLM tests (Phase 2+) run nightly/manually only.
-- **Versioning**: the platform is versioned independently of the SmarType app (ADR-0001). Scenario
-  files reference an APK path/build as an input, not a pinned dependency — no submodule coupling
-  to the `smartype` repo.
+- **Versioning**: the platform is versioned independently of the target mobile app (ADR-0001). Scenario
+  files reference an APK or `.app` path/build as an input, not a pinned dependency — no submodule coupling
+  to an app repository.
 - **Freeze discipline**: architecture.md is frozen (v1.0). If implementation surfaces a genuine
   flaw (not just an equally-valid alternative), update the architecture doc and add a new ADR
   documenting the change and why — don't silently drift.

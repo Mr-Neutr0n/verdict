@@ -40,9 +40,9 @@ aren't sufficient (see ADR-0004) — not by a planning brain that decides test s
   problem, not reasoning.
 
 ## Alternatives Considered
-- **In-framework planning engine that reasons over the SmarType codebase to propose test
+- **In-framework planning engine that reasons over the app codebase to propose test
   coverage.** Rejected as over-engineering: this is precisely what an AI coding agent with repo
   access already does well. Building a parallel, in-framework version adds substantial complexity
   (an LLM-driven reasoning loop, prompt design, evaluation of its own output) for a capability
   already available externally, and would make the framework itself the source of test-strategy
-  bugs rather than the SmarType app.
+  bugs rather than the app under test.

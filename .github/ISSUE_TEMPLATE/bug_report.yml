@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a bug in Verdict CLI, scenario engine, drivers, or reports.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the problem clearly and compare it to what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Share a minimal YAML scenario or CLI command that reproduces the bug.
+      placeholder: |
+        1. Run `verdict run ...`
+        2. See error ...
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Target platform
+      options:
+        - Android (uiautomator2 / adb)
+        - iOS (Appium XCUITest)
+        - Host / CLI / Reporting (no device)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, and Verdict version (`pip show verdict-mobile` or commit SHA).
+      placeholder: "macOS 15.2, Python 3.12, verdict-mobile 0.1.0"
+    validations:
+      required: true

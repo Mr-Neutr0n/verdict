@@ -15,10 +15,10 @@ def _render_event(event: TimelineEvent) -> list[str]:
     for assertion_result in event.assertion_results:
         mark = "PASS" if assertion_result.passed else "FAIL"
         lines.append(f"- [{mark}] {assertion_result.message}")
-    if event.evidence_refs:
+    if event.all_evidence_refs:
         lines.append("- **Evidence:**")
-        for ref in event.evidence_refs:
-            lines.append(f"  - {ref.kind}: `{ref.path}`")
+        for ref in event.all_evidence_refs:
+            lines.append(f"  - {ref.kind}: `{ref.path.as_posix()}`")
     lines.append("")
     return lines
 

@@ -1,4 +1,4 @@
-"""Known Selectors for SmarType's IME UI. See docs/architecture.md §3.8, §6.3.
+"""Known Selectors for an IME UI. See docs/architecture.md §3.8, §6.3.
 
 THE CONTRACT: each selector uses `resource_id`. The app sets the same name
 on each platform:

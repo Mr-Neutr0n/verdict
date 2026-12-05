@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <AppiumAUT>
-  <XCUIElementTypeApplication type="XCUIElementTypeApplication" name="SmarType" label="SmarType" enabled="true" visible="true" x="0" y="0" width="390" height="844">
+  <XCUIElementTypeApplication type="XCUIElementTypeApplication" name="ExampleApp" label="ExampleApp" enabled="true" visible="true" x="0" y="0" width="390" height="844">
     <XCUIElementTypeWindow type="XCUIElementTypeWindow" enabled="true" visible="true" x="0" y="0" width="390" height="844">
       <XCUIElementTypeTextField type="XCUIElementTypeTextField" name="messageField" label="Message" value="Hello" enabled="true" visible="true" x="16" y="100" width="358" height="44"/>
       <XCUIElementTypeButton type="XCUIElementTypeButton" name="sendButton" label="Send" enabled="true" visible="true" x="300" y="160" width="74" height="44"/>

@@ -1,8 +1,7 @@
 """Put a phone back to its `baseline` state after a device test.
 
-Follows the restore steps of SmarType's `smartype-device-test` skill, with one owner
-decision for the APK: after a PASS the tested build stays installed; after FAIL or
-BLOCKED the pretest APK goes back, but never as a downgrade.
+APK rule: after a PASS the tested build stays installed; after FAIL or BLOCKED the
+pretest APK goes back, but never as a downgrade.
 """
 
 from __future__ import annotations

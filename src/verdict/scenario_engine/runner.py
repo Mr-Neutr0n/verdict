@@ -206,8 +206,8 @@ def _settle_and_recheck(
     sleep: Callable[[float], None],
 ) -> AssertionResult:
     """Re-check a failed `assert` step after `settle_ms`, up to
-    `settle_attempts` times. The hierarchy can lag a fast Compose transition
-    (SmarType testing doc, caveat 3). The message says how many re-checks ran.
+    `settle_attempts` times. The hierarchy can lag a fast UI transition.
+    The message says how many re-checks ran.
     """
     result = first
     for recheck in range(1, step.settle_attempts + 1):

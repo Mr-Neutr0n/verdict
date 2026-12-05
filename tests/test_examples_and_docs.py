@@ -267,6 +267,8 @@ def test_readme_has_quickstart_sections_honest_roadmap_and_valid_links() -> None
         1,
     )[0]
     assert "until `select_keyboard` or `verdict restore` runs" in baseline_section
+    assert baseline_section.count("[--allow-emulator]") >= 2
+    assert "rejected by default" in baseline_section
 
     for _label, link in re.findall(r"\[([^\]]+)\]\(([^)]+)\)", readme_text):
         if link.startswith(("http://", "https://", "#", "mailto:")):

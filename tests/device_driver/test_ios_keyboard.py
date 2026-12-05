@@ -36,7 +36,7 @@ def _menu(active: str) -> str:
         _cell("Keyboard Settings…", "Keyboard Settings…"),
         _cell("Emoji", "Emoji", selected=active == "Emoji"),
         _cell("English (US)", "English (US)", selected=active == "English (US)"),
-        _cell("SmarType, English", "SmarType", "English", selected=active == "SmarType"),
+        _cell("Example Keyboard, English", "Example Keyboard", "English", selected=active == "Example Keyboard"),
         '<XCUIElementTypeCell type="XCUIElementTypeCell" traits=""/>',
     ]
     return (
@@ -89,7 +89,7 @@ def test_parse_keyboard_menu_reads_names_titles_and_active_cell():
     assert [(item.label, item.title) for item in menu.items] == [
         ("Emoji", "Emoji"),
         ("English (US)", "English (US)"),
-        ("SmarType, English", "SmarType"),
+        ("Example Keyboard, English", "Example Keyboard"),
     ]
     assert menu.active is not None and menu.active.title == "English (US)"
     # The middle of the gap above the list (0..395), in the dismiss region.
@@ -110,19 +110,19 @@ def test_parse_keyboard_menu_is_none_when_the_list_is_closed():
 def test_pick_matches_the_first_line_or_the_full_label():
     menu = parse_keyboard_menu(_menu("Emoji"))
     assert menu is not None
-    assert menu.pick("SmarType").label == "SmarType, English"
-    assert menu.pick("SmarType, English").label == "SmarType, English"
+    assert menu.pick("Example Keyboard").label == "Example Keyboard, English"
+    assert menu.pick("Example Keyboard, English").label == "Example Keyboard, English"
 
 
 def test_pick_with_two_matches_asks_for_the_full_label():
     raw = _menu("Emoji").replace(
-        "</XCUIElementTypeTable>", _cell("SmarType, Hindi", "SmarType", "Hindi") + "</XCUIElementTypeTable>"
+        "</XCUIElementTypeTable>", _cell("Example Keyboard, Hindi", "Example Keyboard", "Hindi") + "</XCUIElementTypeTable>"
     )
     menu = parse_keyboard_menu(raw)
     assert menu is not None
-    with pytest.raises(DriverError, match="more than one keyboard matches 'SmarType'"):
-        menu.pick("SmarType")
-    assert menu.pick("SmarType, Hindi").title == "SmarType"
+    with pytest.raises(DriverError, match="more than one keyboard matches 'Example Keyboard'"):
+        menu.pick("Example Keyboard")
+    assert menu.pick("Example Keyboard, Hindi").title == "Example Keyboard"
 
 
 def test_ios_driver_is_a_keyboard_driver(tmp_path):
@@ -161,7 +161,7 @@ def test_select_keyboard_fails_and_closes_the_list_when_the_name_is_missing(tmp_
 
     message = str(error.value)
     assert "no keyboard 'Klingon'" in message
-    assert "The list has: 'Emoji', 'English (US)', 'SmarType'." in message
+    assert "The list has: 'Emoji', 'English (US)', 'Example Keyboard'." in message
     assert "Settings > General > Keyboard > Keyboards" in message
     assert _taps(session) == [(195, 197)]
 
@@ -199,9 +199,9 @@ def test_select_keyboard_fails_without_a_globe_key(tmp_path):
 
 
 def test_select_keyboard_uses_the_globe_key_of_a_keyboard_extension(tmp_path):
-    driver, session = _setup(tmp_path, _menu("SmarType"), _CLOSED, globe="next_keyboard_key")
+    driver, session = _setup(tmp_path, _menu("Example Keyboard"), _CLOSED, globe="next_keyboard_key")
 
-    driver.select_keyboard("SmarType")
+    driver.select_keyboard("Example Keyboard")
 
     assert ("find", BY_ACCESSIBILITY_ID, "next_keyboard_key") in session.calls
     assert len(_long_presses(session)) == 1

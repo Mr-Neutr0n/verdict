@@ -67,7 +67,7 @@ Users can understand, install, and run Verdict in two minutes without internal d
 - Owner waivers: none.
 - Required blockers: none.
 - Optional limits: `T7` live hardware smoke execution is not run because `AGENTS.md` prohibits `--run-device` without explicit owner approval; remaining risk is low because both smoke scenarios use built-in OS Settings identifiers (`com.android.settings`, `com.apple.Preferences`) and root container class names (`android.widget.FrameLayout`, `XCUIElementTypeWindow`).
-- Reassessment: after Step-5 `panel` review at `4d41162` (original `T1`–`T6` pass identity `b2550a3`), commit `9de7a1b` extended `T2` to exercise `examples/ios_smoke.yaml` on an empty hierarchy inside `tmp_path` and updated `T3` to decode forbidden internal tokens from hex and verify Android driver / `baseline` notes (`0` findings in focused `single` review). Round-1 GitHub Copilot PR review fixes added a `git clone` checkout check in `T3` and rejected `--app` on `examples/ios_smoke.yaml` in `T4`.
+- Reassessment: after Step-5 `panel` review at `4d41162` (original `T1`–`T6` pass identity `b2550a3`), commit `9de7a1b` extended `T2` to exercise `examples/ios_smoke.yaml` on an empty hierarchy inside `tmp_path` and updated `T3` to decode forbidden internal tokens from hex and verify Android driver / `baseline` notes (`0` findings in focused `single` review). Round-1 GitHub Copilot PR review fixes (`aaa14f5`) added a `git clone` checkout check in `T3` and rejected `--app` on `examples/ios_smoke.yaml` in `T4`. After PRs `#27` and `#29` merged into `origin/main` (`e0f7489`), `README.md` incorporated `[--allow-emulator]` and emulator-rejection notes in `## Android baseline and restore` (checked by `T3` and `T4`).
 
 ## Global Constraints
 

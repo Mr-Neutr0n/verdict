@@ -122,14 +122,14 @@ MULTI_WINDOW_XML = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
           class="android.widget.FrameLayout" content-desc="" bounds="[0,0][1080,80]" />
   </node>
   <node index="0" text="" resource-id="" class="android.widget.FrameLayout"
-        package="bha.keys.smartype.debug" content-desc="" bounds="[0,0][1080,2340]">
+        package="com.example.keyboard.debug" content-desc="" bounds="[0,0][1080,2340]">
     <node index="0" text="helllo" resource-id="text_field" class="android.widget.EditText"
           content-desc="" bounds="[40,400][1040,520]" />
   </node>
   <node index="0" text="" resource-id="" class="android.widget.FrameLayout"
         package="com.android.systemui" content-desc="" bounds="[0,2205][1080,2340]" />
   <node index="0" text="" resource-id="" class="android.widget.FrameLayout"
-        package="bha.keys.smartype.debug" content-desc="" bounds="[0,1301][1080,2340]">
+        package="com.example.keyboard.debug" content-desc="" bounds="[0,1301][1080,2340]">
     <node index="0" text="" resource-id="keyboard_view" class="android.view.View"
           content-desc="" bounds="[0,1301][1080,2205]" />
   </node>
