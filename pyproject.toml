@@ -69,6 +69,9 @@ verdict = "verdict.agent_interface.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/verdict"]
 
+[tool.hatch.build.targets.sdist]
+exclude = ["docs/superpowers"]
+
 [tool.pytest.ini_options]
 markers = [
     "requires_device: test needs a real Android device (through adb) or a real iOS device (through Appium)",

@@ -56,14 +56,14 @@
   - `concurrency and retries`, `partial failure and recovery`, `UI, accessibility, and device`, `performance` -> excluded; Milestone 1 adds static package metadata, community docs, and CI/CD YAML with no runtime state, UI, or device execution changes.
 - Owner waivers: none
 - Required blockers: none
-- Optional limits: Live PyPI OIDC upload on `release.yml` runs only when a `v*` tag is pushed after PyPI Trusted Publisher registration; mitigated by local sdist/wheel build check and static workflow structure tests (`T5`).
-- Reassessment: Initial plan before implementation.
+- Optional limits: Live PyPI OIDC upload on `release.yml` runs only when a `v*` tag is pushed after PyPI Trusted Publisher registration; post-merge launch checklist also covers enabling GitHub Discussions and Private Vulnerability Reporting (`gh api -X PUT repos/divydvd/verdict/private-vulnerability-reporting`). Mitigated by local sdist/wheel build check and static + tag-guard execution tests (`T5`).
+- Reassessment: Post-review reassessment (`skeptic-judge` panel at `70ed42a`): added `release.yml` concurrency guard (`cancel-in-progress: false`), tag-guard execution test, `.git`-optional skip for sdist pytest runs, `docs/superpowers` sdist exclusion, `pip show verdict-mobile` in bug report template, `blank_issues_enabled: true`, and PR template trailing-whitespace fix.
 
 ## Global Constraints
 
 - Keep `[project] name = "verdict-mobile"` in `pyproject.toml` while keeping `packages = ["src/verdict"]` (`import verdict`) and `[project.scripts] verdict = "verdict.agent_interface.cli:main"` unchanged.
 - Requires Python `>=3.11`; `ruff` line length `100`; `mypy src` strict mode must pass.
-- Never touch or switch the branch of `/Users/divydwivedi/verdict` (`~/verdict`).
+- Never touch or switch the branch of `~/verdict`.
 - Write prose in `CONTRIBUTING.md`, `SECURITY.md`, and templates clearly and concisely in line with ASD-STE100 rules.
 - Keep PR production diff well below 400 lines.
 

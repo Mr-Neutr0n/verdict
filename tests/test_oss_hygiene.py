@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import importlib
 import importlib.metadata
+import os
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -43,6 +45,7 @@ def test_pyproject_declares_verdict_mobile_and_pypi_metadata() -> None:
     tool = data["tool"]
     assert isinstance(tool, dict)
     assert tool["hatch"]["build"]["targets"]["wheel"]["packages"] == ["src/verdict"]  # type: ignore[index]
+    assert "docs/superpowers" in tool["hatch"]["build"]["targets"]["sdist"]["exclude"]  # type: ignore[index]
 
 
 def test_installed_distribution_exposes_verdict_package_cli_and_py_typed() -> None:
@@ -62,6 +65,7 @@ def test_installed_distribution_exposes_verdict_package_cli_and_py_typed() -> No
     assert scripts == {"verdict": "verdict.agent_interface.cli:main"}
 
 
+@pytest.mark.skipif(not (REPO_ROOT / ".git").exists(), reason="requires a git checkout")
 @pytest.mark.parametrize(
     "ignored_path",
     [
@@ -81,6 +85,7 @@ def test_gitignore_ignores_ide_reports_coverage_and_env_files(ignored_path: str)
     assert proc.returncode == 0, f"{ignored_path} should be ignored by .gitignore"
 
 
+@pytest.mark.skipif(not (REPO_ROOT / ".git").exists(), reason="requires a git checkout")
 def test_gitignore_does_not_ignore_package_files() -> None:
     proc = subprocess.run(
         ["git", "check-ignore", "-q", "src/verdict/py.typed"],
@@ -121,11 +126,19 @@ def test_funding_and_github_templates_are_valid() -> None:
     config_path = REPO_ROOT / ".github" / "ISSUE_TEMPLATE" / "config.yml"
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     assert isinstance(config, dict)
-    assert "blank_issues_enabled" in config
+    assert config["blank_issues_enabled"] is True
+
+    bug_report_text = (REPO_ROOT / ".github" / "ISSUE_TEMPLATE" / "bug_report.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "verdict --version" not in bug_report_text
+    assert "pip show verdict-mobile" in bug_report_text
 
     pr_template = (REPO_ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8")
     assert "## Summary" in pr_template
     assert "## Test Plan" in pr_template
+    for line in pr_template.splitlines():
+        assert line == line.rstrip(), f"Trailing whitespace in PR template line: {line!r}"
 
 
 def test_ci_workflow_runs_ruff_mypy_and_pytest_matrix() -> None:
@@ -151,18 +164,50 @@ def test_release_workflow_uses_pypi_trusted_publishing_and_tag_guard() -> None:
     assert isinstance(rel, dict)
     assert rel["permissions"] == {"contents": "read"}
     assert rel["on"] == {"push": {"tags": ["v*"]}}
+    assert rel["concurrency"]["cancel-in-progress"] is False
 
     build_job = rel["jobs"]["build"]
-    build_commands = "\n".join(
-        step.get("run", "") for step in build_job["steps"] if isinstance(step, dict)
-    )
-    assert "pyproject.toml" in build_commands
-    assert "GITHUB_REF_NAME" in build_commands
-    assert "python -m build" in build_commands
+    assert "permissions" not in build_job or "id-token" not in build_job["permissions"]
+    steps = [s for s in build_job["steps"] if isinstance(s, dict)]
+    tag_step = next(s for s in steps if "Verify tag" in s.get("name", ""))
+    raw_run = str(tag_step["run"])
+    py_lines = raw_run.splitlines()[1:-1]
+    py_code = "\n".join(py_lines)
 
+    version = str(_pyproject()["project"]["version"])  # type: ignore[index]
+    ok_proc = subprocess.run(
+        [sys.executable, "-c", py_code],
+        cwd=REPO_ROOT,
+        env={**os.environ, "GITHUB_REF_NAME": f"v{version}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ok_proc.returncode == 0, ok_proc.stderr
+
+    bad_proc = subprocess.run(
+        [sys.executable, "-c", py_code],
+        cwd=REPO_ROOT,
+        env={**os.environ, "GITHUB_REF_NAME": "v999.0.0"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_proc.returncode != 0
+    assert "does not match pyproject.toml version" in bad_proc.stderr
+
+    upload_step = next(s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@"))
     publish_job = rel["jobs"]["publish"]
     assert publish_job["needs"] == "build"
     assert publish_job["environment"] == {"name": "pypi", "url": "https://pypi.org/p/verdict-mobile"}
     assert publish_job["permissions"] == {"id-token": "write", "contents": "read"}
-    uses = [step.get("uses", "") for step in publish_job["steps"] if isinstance(step, dict)]
+    publish_steps = [s for s in publish_job["steps"] if isinstance(s, dict)]
+    assert all("run" not in s for s in publish_steps)
+    assert all(not str(s.get("uses", "")).startswith("actions/checkout") for s in publish_steps)
+    download_step = next(
+        s for s in publish_steps if str(s.get("uses", "")).startswith("actions/download-artifact@")
+    )
+    assert upload_step["with"]["name"] == download_step["with"]["name"]
+    assert upload_step["with"]["path"] == download_step["with"]["path"]
+    uses = [str(s.get("uses", "")) for s in publish_steps]
     assert any(u.startswith("pypa/gh-action-pypi-publish@") for u in uses)

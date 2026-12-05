@@ -34,7 +34,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: OS, Python version, and Verdict version (`verdict --version` or commit SHA).
+      description: OS, Python version, and Verdict version (`pip show verdict-mobile` or commit SHA).
       placeholder: "macOS 15.2, Python 3.12, verdict-mobile 0.1.0"
     validations:
       required: true
