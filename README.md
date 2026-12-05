@@ -1,146 +1,211 @@
 # Verdict
 
-An open-source, extensible agentic mobile testing platform. Executes end-to-end mobile
-scenarios, collects evidence, verifies behaviour (deterministically and, where genuinely needed,
-via an LLM), and produces reports — exposed through a CLI and an MCP server so AI coding agents
-(Claude Code, Codex, Gemini CLI) can drive it directly.
+Deterministic end-to-end mobile testing for Android, iOS, and custom keyboards — driven from declarative YAML scenarios by humans and AI coding agents.
 
-Built first for [SmarType](https://github.com/) (an Android IME), designed to generalize beyond it.
+[![CI](https://github.com/divydvd/verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/divydvd/verdict/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/verdict-mobile.svg)](https://pypi.org/project/verdict-mobile/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![GitHub Sponsors](https://img.shields.io/github/sponsors/divydvd?label=Sponsor)](https://github.com/sponsors/divydvd)
 
-## Status
+## Install
 
-Architecture v1.0 is frozen — see [`docs/architecture.md`](docs/architecture.md). Implementation
-is in progress on `phase-1/core-execution-substrate` per [`docs/implementation-plan.md`](docs/implementation-plan.md).
+Run the CLI directly with `uvx` and zero setup:
 
-## Documentation
+```bash
+uvx --from verdict-mobile verdict --help
+```
 
-- [`docs/architecture.md`](docs/architecture.md) — frozen architecture, module boundaries, rationale.
-- [`docs/implementation-plan.md`](docs/implementation-plan.md) — phases, milestones, testing strategy.
+Or install Verdict in a Python 3.11+ environment:
+
+```bash
+pip install verdict-mobile
+
+# Optional: add Appium XCUITest support for iOS devices and Simulators
+pip install "verdict-mobile[ios]"
+```
+
+> **Package and import names:** The PyPI package name is `verdict-mobile`. The CLI command is `verdict`, and the Python package import is `import verdict`.
+
+## 2-minute quickstart
+
+1. Connect an unlocked Android phone with USB debugging enabled (or start an Android emulator).
+2. Run the built-in Android Settings smoke scenario from [`examples/android_smoke.yaml`](examples/android_smoke.yaml):
+
+```bash
+verdict run examples/android_smoke.yaml --output-dir verdict-report
+```
+
+3. Open `verdict-report/report.html` (or read `verdict-report/report.md` and `verdict-report/report.json`) to inspect step timings, assertions, and evidence.
+4. On macOS with Appium and an iPhone or Simulator, check your host and run [`examples/ios_smoke.yaml`](examples/ios_smoke.yaml):
+
+```bash
+verdict doctor ios --capabilities-file ~/.verdict/ios-capabilities.json
+verdict run examples/ios_smoke.yaml --platform ios --device UDID \
+  --capabilities-file ~/.verdict/ios-capabilities.json --output-dir verdict-report
+```
+
+Write your own scenario in YAML and pass runtime variables with `-e KEY=VALUE`:
+
+```yaml
+name: login-smoke
+platforms:
+  - android
+  - ios
+evidence:
+  on_failure:
+    - screenshot
+    - hierarchy
+steps:
+  - action: launch
+    package: com.example.app
+  - action: wait_for
+    selector:
+      resource_id: login_screen
+    timeout_ms: 5000
+  - action: assert
+    assertion: latency_under
+    args:
+      ms: 5000
+  - action: assert
+    assertion: screenshot_captured
+```
+
+## Architecture
+
+```mermaid
+flowchart LR
+    YAML["Scenario YAML"] --> Engine["Parser & Runner"]
+    Engine --> Driver["DeviceDriver<br/>(Android uiautomator2 / iOS Appium / FakeDeviceDriver)"]
+    Driver --> Evidence["Evidence & Assertions"]
+    Evidence --> Reports["JSON / Markdown / HTML Reports"]
+```
+
+Read the architecture documents for module boundaries and design records:
+
+- [`docs/architecture.md`](docs/architecture.md) — module boundaries, invariants, and extension points.
+- [`docs/implementation-plan.md`](docs/implementation-plan.md) — phased delivery plan and test strategy.
 - [`docs/adr/`](docs/adr/) — architecture decision records.
 
-## Device-test baseline
+## Shipped vs Roadmap
 
-`verdict baseline` records a phone's state before a device test of one Android package. It
-replaces the manual adb steps of a pretest baseline (for example, step 3 of SmarType's
-`smartype-device-test` skill).
+| Capability | Phase | Status | Notes |
+| --- | --- | --- | --- |
+| Declarative YAML scenario parser, retries, and runner | Phase 1 | **Shipped** | `ScenarioSpec`, variable substitution, platform filtering (`SKIPPED`), and failure evidence capture |
+| Android `uiautomator2` device driver | Phase 1 | **Shipped** | Tap, swipe, scroll, key events, clipboard, hierarchy dump, logcat, screenshots, and screen recording |
+| iOS Appium XCUITest driver + `verdict doctor ios` | Phase 1 | **Shipped** | Physical iPhone and Simulator support via `verdict-mobile[ios]` ([ADR-0009](docs/adr/0009-ios-driver-appium-xcuitest.md)) |
+| Android `verdict baseline` and `verdict restore` | Phase 1 | **Shipped** | Pretest APK, app-data checksums, display settings, and safe keyboard state restore |
+| Custom keyboard (IME) domain plugin (`verdict.domains.ime`) | Phase 1 | **Shipped** | `select_keyboard`, key-by-key typing, autocorrect, suggestion strip, swipe typing, and IME assertions |
+| JSON, Markdown, and HTML reports + `FakeDeviceDriver` | Phase 1 | **Shipped** | Structured step timelines, portable reports, and fast unit tests without hardware |
+| Vision / LLM assertions (`screen_matches_intent`) | Phase 2 | **Roadmap** | Opt-in multimodal judgment with token budgets and deterministic-first fallback |
+| Performance collectors and deterministic regression planner | Phase 2 | **Roadmap** | `gfxinfo` / memory collectors and `covers`-based scenario selection from diffs |
+| MCP server for AI coding agents | Phase 3 | **Roadmap** | Expose `run_scenario`, `doctor`, and structured failure artifacts over Model Context Protocol |
 
-```bash
-verdict baseline bha.keys.smartype.debug --packages-prefix bha.keys.smartype --dir "$EVIDENCE"
+## Custom keyboard (IME) testing
+
+Verdict includes a first-class IME domain plugin (`verdict.domains.ime`) and a cross-platform `select_keyboard` action (see [ADR-0010](docs/adr/0010-keyboard-selection-capability.md) and [`docs/ime-selector-contract.md`](docs/ime-selector-contract.md)).
+
+> **Caution:** Enable the target keyboard once before you run a scenario. On Android, run `adb shell ime enable com.example.keyboard/.ExampleImeService`. On iOS, enable the keyboard in **Settings > General > Keyboard > Keyboards**. Verdict selects an enabled keyboard; it does not enable a disabled keyboard.
+
+```yaml
+- action: tap
+  selector:
+    resource_id: text_field
+- action: select_keyboard
+  keyboard:
+    android: com.example.keyboard/.ExampleImeService
+    ios: Example Keyboard
+  selector:
+    resource_id: keyboard_view
+- action: assert
+  assertion: keyboard_visible
+- action: type_keys
+  text: teh
+- action: trigger_autocorrect
+- action: assert
+  assertion: autocorrect_applied
+  args:
+    corrected: the
+    original: teh
 ```
 
-- It requires exactly one unlocked physical phone, user 0, and a private `--dir` (mode 700,
-  outside any git work tree, with no old `baseline.json`).
-- It records the package versions, the pretest APK (pulled, with its SHA-256), the keyboard and
-  display settings, and an app-data tar with per-file checksums (by `run-as`, so a debuggable app).
-- If the package is the default keyboard, it selects another keyboard that is not in the package
-  family, so the keyboard does not run during the backup.
-- Exit 0: saved. Exit 2: `BLOCKED: <reason>`. The phone is unchanged, or its keyboard is set back.
-- It prints names, versions, settings, and counts. It never prints app data.
+- On Android, `keyboard` takes the full IME service ID (`package/service`).
+- On iOS, focus a text field first so the keyboard appears. Verdict long-presses the globe key, taps the keyboard label (for example `Example Keyboard`), and re-opens the picker to confirm selection.
+- Built-in IME actions include `trigger_autocorrect`, `select_suggestion`, and `swipe_type`.
+- Built-in IME assertions include `keyboard_visible`, `text_inserted`, `autocorrect_applied`, `suggestion_contains`, `ai_suggestion_visible`, `clipboard_suggestion_shown`, `clipboard_updated`, `theme_matches`, and `language_switched`.
 
-After the test, `verdict restore` puts the phone back (step 7 of the same skill):
+## Android baseline and restore
+
+`verdict baseline` records an Android phone's state for one package before a device test.
+
+> **Caution:** Pass a private `--dir` folder (mode `700`, outside any Git repository, with no existing `baseline.json`). Keep exactly one unlocked physical Android phone connected on user `0`.
 
 ```bash
-verdict restore bha.keys.smartype.debug --dir "$EVIDENCE" --result PASS|FAIL|BLOCKED [--keep-backup]
+verdict baseline com.example.app.debug --packages-prefix com.example.app --dir "$EVIDENCE"
 ```
 
-1. Keyboard: it selects the baseline keyboard. If that is the package, it selects another
-   keyboard until the end.
-2. APK: after PASS, the tested build stays installed. After FAIL or BLOCKED, it installs the
-   pretest APK again, but never as a downgrade. A package that was not installed at baseline
-   is uninstalled after FAIL or BLOCKED (the only uninstall).
-3. App data: it pushes the backup to a new mode-700 folder in `/data/local/tmp` that only the
-   shell user can read, extracts it with `run-as <package> tar -xf - < <file>` on the phone, and
-   deletes the folder. Then it deletes each file that is not in the baseline list, one exact path
-   at a time. It reads the app-data checksums before the keyboard step, because the keyboard
-   start writes its own files.
-4. Settings: display settings, then the enabled keyboards, the default, and the subtype.
-5. Check: it reads the state again and prints `| item | baseline | final | equal |`. A kept
-   tested build shows `expected`.
-6. Exit 0: equal, and the backups are deleted (unless `--keep-backup`). Exit 1: a difference
-   stays, and the backups are kept. Exit 2: `BLOCKED: <reason>`.
+- Records installed package versions, the pulled pretest APK with its SHA-256, keyboard and display settings, and debuggable app data via `run-as` with per-file checksums.
+- Switches away from the target package's keyboard during backup so the IME process does not mutate files mid-copy.
+- Exit `0`: baseline saved. Exit `2`: `BLOCKED: <reason>` with the phone left unchanged.
+
+After the test, `verdict restore` returns the phone to the recorded state:
+
+```bash
+verdict restore com.example.app.debug --dir "$EVIDENCE" --result PASS
+```
+
+- Pass `--result PASS`, `--result FAIL`, or `--result BLOCKED` (and optional `--keep-backup`).
+- After `PASS`, Verdict keeps the tested APK installed. After `FAIL` or `BLOCKED`, Verdict restores the pretest APK without downgrading and uninstalls only packages that were absent at baseline.
+- Restores debuggable app data, removes files created after baseline, restores display and keyboard settings, and prints a `| item | baseline | final | equal |` verification table.
+- Exit `0`: state matches baseline and backups are removed (unless `--keep-backup` is set). Exit `1`: a difference remains and backups stay on disk. Exit `2`: `BLOCKED: <reason>`.
 
 ## iOS device tests
 
-Verdict runs iOS scenarios through an Appium server with the XCUITest driver (see
-[ADR-0009](docs/adr/0009-ios-driver-appium-xcuitest.md)). Install the iOS extra first:
-`pip install -e '.[ios]'`.
+Verdict runs iOS scenarios through an Appium 3 server with the XCUITest driver (see [ADR-0009](docs/adr/0009-ios-driver-appium-xcuitest.md)). Install the iOS extra first with `pip install "verdict-mobile[ios]"`.
 
-Check that the Mac is ready:
+Check that your Mac and target device are ready:
 
 ```bash
-verdict doctor ios [--device UDID] [--appium-url http://127.0.0.1:4723] \
-  [--capability KEY=VALUE ...] [--capabilities-file PATH]
+verdict doctor ios --device UDID --appium-url http://127.0.0.1:4723 \
+  --capability appium:xcodeOrgId=TEAMID --capabilities-file ~/.verdict/ios-capabilities.json
 ```
 
-- It checks Xcode, `appium`, the `xcuitest` driver, the Appium server, `ffmpeg`, the iPhone or
-  booted Simulator, Developer Mode, WDA signing, and the iOS extra.
-- Give it the same capabilities as `verdict run`. Then the WDA signing check can read
-  `appium:xcodeOrgId`, `appium:xcodeConfigFile`, or `appium:usePreinstalledWDA`.
-  `appium:updatedWDABundleId` alone does not sign WDA, so it gives a `WARN`.
-- It cannot read the UI Automation setting. It prints an `INFO` line: turn on
-  Settings > Developer > Enable UI Automation on the iPhone.
-- It prints one line for each check (`OK`, `INFO`, `WARN`, or `FAIL`) and a fix for each problem.
-  A tool that cannot start is "missing". A tool that starts and fails shows its exit code and
-  the first line of its error output.
-- Exit 0: no required check failed. Exit 2: a required check failed. A `WARN` does not change
-  the exit code.
+- Checks Xcode, `appium`, the `xcuitest` driver, the Appium server, `ffmpeg`, the USB-connected iPhone or booted Simulator, Developer Mode, WebDriverAgent (WDA) signing, and the `ios` extra.
+- Pass the same `--capability` and `--capabilities-file` options that you pass to `verdict run` so `doctor ios` can validate `appium:xcodeOrgId`, `appium:xcodeConfigFile`, or `appium:usePreinstalledWDA`.
+- Prints an `INFO` reminder to enable **Settings > Developer > Enable UI Automation** on the iPhone, because iOS does not expose that toggle over USB.
+- Prints one status line per check (`OK`, `INFO`, `WARN`, or `FAIL`) with fix instructions. Exit `0`: ready (`WARN` does not fail). Exit `2`: a required check failed.
 
 Run a scenario on iOS:
 
 ```bash
-verdict run scenario.yaml --platform ios --device UDID --app bha.keys.smartype=/path/SmarType.app
+verdict run examples/ios_smoke.yaml --platform ios --device UDID \
+  --app com.example.app=/path/to/Example.app \
+  --capabilities-file ~/.verdict/ios-capabilities.json
 ```
 
-- `--platform` is `android` by default. On iOS, `--device` is the UDID of the iPhone or the
-  Simulator.
-- `--appium-url` sets the server URL. `--app BUNDLE_ID=PATH` gives the app file for `clear_data`.
-  PATH must be an `.app` folder or an `.ipa` file on this Mac, else the run stops (exit 2).
-  You can give `--app` more than one time.
-- `--capability KEY=VALUE` gives one Appium capability. `true`, `false`, `null`, an integer
-  (`8100`), a JSON object, and a JSON array are parsed. Other values stay text, also floats such as
-  `17.4`. Known text keys always stay text, with or without the `appium:` prefix: for example
-  `platformVersion`, `xcodeOrgId`, `xcodeSigningId`, `udid`, and `bundleId`. A value with inf or
-  nan (also `Infinity` or `NaN`) is a usage error (exit 2). `--capabilities-file PATH` reads a JSON
-  object. A `--capability` value overrides the file value. A real iPhone needs WDA signing, for example:
-  `--capability appium:xcodeOrgId=TEAMID --capability "appium:xcodeSigningId=Apple Development"`.
-- `--app`, `--capability`, and `--capabilities-file` are usage errors on Android.
-- Exit 0: PASSED. Exit 1: FAILED. Exit 2: BLOCKED (the connection failed, or the iOS extra is not
-  installed). Exit 3: SKIPPED (the scenario does not support the platform; the reason is printed).
-- `verdict baseline` and `verdict restore` are for Android only.
+- `--platform` defaults to `android`. Set `--platform ios` and pass the iPhone or Simulator UDID to `--device` (`-s`).
+- `--appium-url` sets the Appium server URL (default `http://127.0.0.1:4723`).
+- `--app BUNDLE_ID=PATH` supplies an `.app` directory or `.ipa` archive on your Mac when a scenario uses `clear_data`. You may pass `--app` multiple times.
+- `--capability KEY=VALUE` sets one Appium capability. Verdict parses `true`, `false`, `null`, integers (`8100`), JSON objects, and JSON arrays; floats (such as `17.4`) and known string keys (`platformVersion`, `xcodeOrgId`, `xcodeSigningId`, `udid`, `bundleId`, `updatedWDABundleId`, `xcodeConfigFile`, `webDriverAgentUrl`) stay strings. Non-finite values (`Infinity`, `NaN`) exit `2`.
+- `--capabilities-file PATH` loads a JSON object of capabilities; `--capability` overrides keys from the file.
+- `--app`, `--capability`, and `--capabilities-file` apply only to `--platform ios` and raise a usage error on Android.
+- Exit `0`: `PASSED`. Exit `1`: `FAILED`. Exit `2`: `BLOCKED` (connection failure or missing `ios` extra). Exit `3`: `SKIPPED` (scenario `platforms` excludes `ios`).
 
-Select a keyboard (for example SmarType) with the `select_keyboard` step (see
-[ADR-0010](docs/adr/0010-keyboard-selection-capability.md)):
+## Development, contributing, and support
 
-```yaml
-- action: tap
-  selector: {resource_id: "text_field"}
-- action: select_keyboard
-  keyboard:
-    android: "bha.keys.smartype.debug/bha.keys.smartype.FlorisImeService"
-    ios: "SmarType"
-  selector: {resource_id: "keyboard_view"}
-```
+Set up a local virtual environment and run the verification suite:
 
-- On iOS, `keyboard` is the name in the globe-key list, for example `English (US)` or `Emoji`.
-  If the list shows a second line ("SmarType, English"), give the first line or the full label.
-  On Android, `keyboard` is the IME id.
-- Before the run, turn the keyboard on one time: on iOS in Settings > General > Keyboard >
-  Keyboards, on Android with `adb shell ime enable IME_ID`. Verdict does not turn it on.
-- On iOS, the keyboard must show. Tap a text field first. Verdict long-presses the globe key, taps
-  the name, and then opens the list again to check that the name is selected.
-- The step fails with a clear error when the keyboard is not in the list or does not become
-  active. With `selector`, the step also waits up to `timeout_ms` for that element.
-- The SmarType element names are in [the IME selector contract](docs/ime-selector-contract.md).
-
-## Development
-
-Requires Python 3.11+.
+> **Caution:** Do not pass `--run-device` unless an approved test device is connected. Without `--run-device`, the test suite uses `FakeDeviceDriver` and blocks `adb` and `uiautomator2` connections automatically.
 
 ```bash
-pip install -e ".[dev]"
-pytest
+python3.12 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest -q
+.venv/bin/ruff check .
+.venv/bin/mypy src
 ```
 
-Device-dependent tests (marked `@requires_device`) are skipped unless you pass `--run-device`.
-Without that flag, no test can start `adb` or open a uiautomator2 connection, even when a phone
-is attached. Use `--run-device` only when you have the phone.
+- Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for development workflow and pull request guidelines.
+- Read [`SECURITY.md`](SECURITY.md) to report security vulnerabilities privately.
+- Released under the [MIT License](LICENSE).
+- Support ongoing open-source development via [GitHub Sponsors](https://github.com/sponsors/divydvd).

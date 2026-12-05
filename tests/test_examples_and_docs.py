@@ -2,16 +2,28 @@
 
 from __future__ import annotations
 
+import re
+import shlex
 from pathlib import Path
 
+import click
 import pytest
+import yaml
 
+import verdict.domains.ime  # noqa: F401
 from verdict.agent_interface.cli import execute_run
+from verdict.agent_interface.cli import main as cli_main
+from verdict.assertions.base import assertion_registry
 from verdict.core.models import Platform, UiNode
 from verdict.device_driver.fake import FakeDeviceDriver
 from verdict.scenario_engine.parser import parse_scenario
+from verdict.scenario_engine.schema import ScenarioSpec, StepSpec
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+FORBIDDEN_INTERNAL_TOKENS = ("smartype", "florisimeservice")
+# Governance files added by Milestone 1 in parallel; checked for presence as links
+# in README.md and verified on disk whenever present.
+M1_GOVERNANCE_FILES = frozenset({"CONTRIBUTING.md", "SECURITY.md", "LICENSE"})
 
 
 @pytest.mark.parametrize(
@@ -121,3 +133,140 @@ def test_smoke_examples_skip_wrong_platform_and_fail_on_missing_ui(tmp_path: Pat
     )
     assert failed_missing_ui.passed is False
     assert failed_missing_ui.skipped is False
+
+
+def _option_flags(cmd: click.Command) -> set[str]:
+    flags = {"--help"}
+    for param in cmd.params:
+        if isinstance(param, click.Option):
+            flags.update(param.opts)
+            flags.update(param.secondary_opts)
+    return flags
+
+
+def _assert_valid_verdict_cli_tokens(tokens: list[str]) -> None:
+    """Verify a tokenized `verdict ...` invocation uses real subcommands and flags."""
+    if tokens[:3] == ["uvx", "--from", "verdict-mobile"]:
+        tokens = tokens[3:]
+    assert tokens and tokens[0] == "verdict", f"Expected verdict command, got: {tokens!r}"
+
+    current: click.Command = cli_main
+    idx = 1
+    while idx < len(tokens) and isinstance(current, click.Group):
+        token = tokens[idx]
+        if token.startswith("-"):
+            break
+        sub = current.commands.get(token)
+        assert sub is not None, f"Unknown subcommand {token!r} in {tokens!r}"
+        current = sub
+        idx += 1
+
+    valid_flags = _option_flags(current)
+    for raw in tokens[idx:]:
+        cleaned = raw.strip("[]")
+        if not cleaned.startswith("-") or cleaned == "-":
+            continue
+        flag = cleaned.split("=", 1)[0]
+        assert flag in valid_flags, (
+            f"Unknown option {flag!r} for `{current.name}` in {tokens!r}; "
+            f"valid options: {sorted(valid_flags)}"
+        )
+
+
+def test_readme_has_quickstart_sections_honest_roadmap_and_valid_links() -> None:
+    readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+
+    for target in (
+        REPO_ROOT / "README.md",
+        REPO_ROOT / "examples/android_smoke.yaml",
+        REPO_ROOT / "examples/ios_smoke.yaml",
+    ):
+        lowered = target.read_text(encoding="utf-8").lower()
+        for forbidden in FORBIDDEN_INTERNAL_TOKENS:
+            assert forbidden not in lowered, f"Found forbidden token {forbidden!r} in {target}"
+
+    for required_snippet in (
+        "actions/workflows/ci.yml",
+        "pypi/v/verdict-mobile",
+        "3.11",
+        "MIT",
+        "https://github.com/sponsors/divydvd",
+        "uvx --from verdict-mobile verdict --help",
+        "pip install verdict-mobile",
+        'pip install "verdict-mobile[ios]"',
+        "import verdict",
+        "examples/android_smoke.yaml",
+        "examples/ios_smoke.yaml",
+        "```mermaid",
+        "## Shipped vs Roadmap",
+        "## iOS device tests",
+        "select_keyboard",
+        "com.example.keyboard/.ExampleImeService",
+        "Example Keyboard",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "LICENSE",
+    ):
+        assert required_snippet in readme_text, f"Missing {required_snippet!r} in README.md"
+
+    roadmap_section = readme_text.split("## Shipped vs Roadmap", 1)[1].split("\n## ", 1)[0]
+    table_rows = [
+        line
+        for line in roadmap_section.splitlines()
+        if line.strip().startswith("|") and "---" not in line
+    ]
+    assert len(table_rows) >= 8, "Expected header plus shipped and roadmap rows"
+
+    shipped_rows = [row.lower() for row in table_rows[1:] if "shipped" in row.lower()]
+    roadmap_rows = [row.lower() for row in table_rows[1:] if "roadmap" in row.lower()]
+    assert any("android" in row for row in shipped_rows)
+    assert any("ios" in row for row in shipped_rows)
+    assert any("ime" in row for row in shipped_rows)
+    assert any("llm" in row for row in roadmap_rows)
+    assert any("mcp" in row for row in roadmap_rows)
+    assert any("performance" in row or "regression" in row for row in roadmap_rows)
+
+    for _label, link in re.findall(r"\[([^\]]+)\]\(([^)]+)\)", readme_text):
+        if link.startswith(("http://", "https://", "#", "mailto:")):
+            continue
+        rel_target = link.split("#", 1)[0]
+        if not rel_target:
+            continue
+        if rel_target in M1_GOVERNANCE_FILES and not (REPO_ROOT / rel_target).exists():
+            continue
+        assert (REPO_ROOT / rel_target).exists(), f"Broken relative link in README.md: {link!r}"
+
+
+def test_readme_yaml_and_cli_examples_match_live_interfaces() -> None:
+    readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+
+    yaml_blocks = re.findall(r"```yaml\n(.*?)```", readme_text, flags=re.DOTALL)
+    assert len(yaml_blocks) >= 2, "Expected scenario and IME YAML examples in README.md"
+    for block in yaml_blocks:
+        parsed = yaml.safe_load(block)
+        if isinstance(parsed, dict):
+            spec = ScenarioSpec.model_validate(parsed)
+            steps = spec.steps
+        elif isinstance(parsed, list):
+            steps = [StepSpec.model_validate(item) for item in parsed]
+        else:
+            raise TypeError(f"Unexpected YAML root type in README.md: {type(parsed)!r}")
+
+        for step in steps:
+            if step.action == "assert":
+                assert step.assertion is not None
+                assertion_registry.get(step.assertion, **step.args)
+
+    bash_blocks = re.findall(r"```bash\n(.*?)```", readme_text, flags=re.DOTALL)
+    verdict_commands_checked = 0
+    for block in bash_blocks:
+        continued = re.sub(r"\\\n\s*", " ", block)
+        for raw_line in continued.splitlines():
+            line = raw_line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            if line.startswith(("verdict ", "uvx --from verdict-mobile verdict")):
+                _assert_valid_verdict_cli_tokens(shlex.split(line))
+                verdict_commands_checked += 1
+
+    assert verdict_commands_checked >= 5, "Expected at least 5 verdict CLI examples in README.md"
