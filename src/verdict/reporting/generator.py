@@ -141,9 +141,8 @@ class ReportGenerator:
             for idx, (_name, extension, content) in enumerate(rendered):
                 (staging_dir / f"{idx}-report.{extension}").write_text(content)
 
-            backups: list[tuple[Path, Path]] = []
+            backups: list[tuple[Path | None, Path]] = []
             assets_dir = self.output_dir / "assets"
-            had_old_assets = assets_dir.is_symlink() or assets_dir.exists()
 
             def stash(live: Path, slot: str) -> None:
                 if live.is_symlink() or live.exists():
@@ -153,6 +152,8 @@ class ReportGenerator:
                     bak = staging_dir / slot
                     live.replace(bak)
                     backups.append((bak, live))
+                else:
+                    backups.append((None, live))
 
             try:
                 stash(assets_dir, "old-assets")
@@ -165,11 +166,9 @@ class ReportGenerator:
                     (staging_dir / f"{idx}-report.{extension}").replace(dest_report)
                     paths[name] = dest_report
             except BaseException:
-                if not had_old_assets:
-                    _remove_entry(assets_dir)
                 for bak, live in reversed(backups):
                     _remove_entry(live)
-                    if bak.is_symlink() or bak.exists():
+                    if bak is not None and (bak.is_symlink() or bak.exists()):
                         bak.replace(live)
                 raise
 

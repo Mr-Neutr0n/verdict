@@ -730,6 +730,15 @@ def test_generate_cleans_readonly_dirs_and_rolls_back_mid_staging_or_publish_err
         assert not (out_dir / "assets" / "0-two.png").exists()
         assert (out_dir / "report.json").read_text() == orig_json
         assert [p.name for p in out_dir.iterdir() if p.name.startswith(".verdict-stage-")] == []
+
+        # 4. Mid-publish failure on a fresh output_dir leaves no partial report.json / report.md behind.
+        fresh_dir = tmp_path / "fresh_out"
+        with monkeypatch.context() as mp:
+            mp.setattr(Path, "replace", _fail_on_html_publish)
+            with pytest.raises(OSError, match="Simulated publish failure"):
+                ReportGenerator(fresh_dir).generate(_res("r4", [shot1]))
+
+        assert list(fresh_dir.iterdir()) == []
     finally:
         for p in out_dir.rglob("*"):
             if p.is_dir() and not p.is_symlink():
