@@ -83,5 +83,6 @@ def test_screenshot_captured_passes_and_attaches_evidence():
     driver = FakeDeviceDriver()
     result = ScreenshotCapturedAssertion().check(_ctx(driver))
     assert result.passed is True
+    assert result.message == "screenshot captured"
     assert isinstance(result.evidence_refs[0].path, Path)
     assert result.evidence_refs[0].path.exists()

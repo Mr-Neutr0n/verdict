@@ -32,9 +32,9 @@
     {% endfor %}
   </ul>
   {% endif %}
-  {% if event.evidence_refs %}
+  {% if event.all_evidence_refs %}
   <div class="evidence">
-    {% for ref in event.evidence_refs %}
+    {% for ref in event.all_evidence_refs %}
       {% if ref.kind == 'screenshot' %}
         <img src="{{ ref.path.as_posix() }}" alt="{{ ref.kind }} for {{ event.step_id }}">
       {% elif ref.kind == 'recording' %}

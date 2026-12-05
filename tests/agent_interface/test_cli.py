@@ -10,6 +10,8 @@ from verdict.agent_interface import cli
 from verdict.assertions.base import assertion_registry
 from verdict.core.models import AssertionResult, UiNode
 from verdict.device_driver.fake import FakeDeviceDriver
+from verdict.scenario_engine import runner as scenario_runner
+from verdict.scenario_engine import schema as scenario_schema
 
 
 class _PassAssertion:
@@ -21,12 +23,18 @@ class _PassAssertion:
 
 @pytest.fixture(autouse=True)
 def _isolated_assertion_registry():
-    backup = dict(assertion_registry._factories)
+    assertions_backup = dict(assertion_registry._factories)
+    actions_backup = dict(scenario_runner._ACTIONS)
+    fields_backup = dict(scenario_schema._REQUIRED_FIELDS)
     try:
         yield
     finally:
         assertion_registry._factories.clear()
-        assertion_registry._factories.update(backup)
+        assertion_registry._factories.update(assertions_backup)
+        scenario_runner._ACTIONS.clear()
+        scenario_runner._ACTIONS.update(actions_backup)
+        scenario_schema._REQUIRED_FIELDS.clear()
+        scenario_schema._REQUIRED_FIELDS.update(fields_backup)
 
 
 def _write_scenario(tmp_path: Path, **overrides) -> Path:
@@ -346,6 +354,8 @@ def test_importing_cli_does_not_import_ime_domain():
 
 def test_execute_run_lazy_loads_ime_domain(tmp_path):
     assertion_registry._factories.pop("keyboard_visible", None)
+    scenario_runner._ACTIONS.pop("trigger_autocorrect", None)
+    scenario_schema._REQUIRED_FIELDS.pop("trigger_autocorrect", None)
     spec = {
         "name": "ime-lazy-load",
         "steps": [
@@ -427,7 +437,7 @@ def test_cli_baseline_and_restore_allow_emulator(tmp_path, monkeypatch):
         ],
     )
     legacy_json = json.loads((legacy_dir / "baseline.json").read_text())
-    legacy_json["allow_emulator"] = False
+    legacy_json.pop("allow_emulator")
     (legacy_dir / "baseline.json").write_text(json.dumps(legacy_json))
     legacy_phone.run_candidate_test(code=100)
 

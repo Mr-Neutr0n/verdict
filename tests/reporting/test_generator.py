@@ -1,5 +1,9 @@
 import json
+import os
 from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
 
 from verdict.core.models import AssertionResult, EvidenceRef, Timeline, TimelineEvent
 from verdict.reporting.generator import ReportGenerator
@@ -115,6 +119,7 @@ def test_generate_copies_existing_evidence_to_assets(tmp_path):
     assert '<video src="assets/2-clip.mp4" controls></video>' in html
     assert '<a href="assets/1-hierarchy.xml">assets/1-hierarchy.xml</a>' in html
     assert '<a href="assets/3-hierarchy.xml">assets/3-hierarchy.xml</a>' in html
+    assert '<a href="assets/4-assertion.log">assets/4-assertion.log</a>' in html
     assert str(shot) not in html
     assert str(raw_b) not in html
 
@@ -123,6 +128,7 @@ def test_generate_copies_existing_evidence_to_assets(tmp_path):
     assert "hierarchy: `assets/1-hierarchy.xml`" in md
     assert "recording: `assets/2-clip.mp4`" in md
     assert "hierarchy: `assets/3-hierarchy.xml`" in md
+    assert "log: `assets/4-assertion.log`" in md
     assert str(shot) not in md
 
     data = json.loads(paths["json"].read_text())
@@ -152,4 +158,161 @@ def test_generate_keeps_missing_synthetic_paths_unchanged(tmp_path, fixed_result
     assert "/evidence/0-screenshot.png" in paths["html"].read_text()
     assert "/evidence/0-screenshot.png" in paths["markdown"].read_text()
     assert "/evidence/0-screenshot.png" in paths["json"].read_text()
+
+
+def test_generate_reused_output_dir_prunes_stale_assets_and_handles_readonly_and_symlinks(tmp_path):
+    src_dir = tmp_path / "src"
+    src_dir.mkdir()
+    readonly_shot = src_dir / "next.png"
+    readonly_shot.write_bytes(b"run1-bytes")
+    os.chmod(readonly_shot, 0o444)
+    stale_log = src_dir / "old.log"
+    stale_log.write_text("old-log")
+
+    def _make_result(refs: list[EvidenceRef], *, skipped: bool = False) -> ScenarioResult:
+        events = (
+            []
+            if skipped
+            else [
+                TimelineEvent(
+                    timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                    step_id="0:tap",
+                    action="tap",
+                    passed=True,
+                    evidence_refs=refs,
+                )
+            ]
+        )
+        return ScenarioResult(
+            passed=not skipped,
+            skipped=skipped,
+            skip_reason="no device" if skipped else None,
+            attempts=0 if skipped else 1,
+            timeline=Timeline(run_id="r", scenario_name="s", events=events),
+        )
+
+    out_dir = tmp_path / "reused_report"
+    try:
+        ReportGenerator(out_dir).generate(
+            _make_result(
+                [
+                    EvidenceRef(kind="screenshot", path=readonly_shot),
+                    EvidenceRef(kind="log", path=stale_log),
+                ]
+            )
+        )
+        assert sorted(p.name for p in (out_dir / "assets").iterdir()) == [
+            "0-next.png",
+            "1-old.log",
+        ]
+
+        # Unknown format raises KeyError before mutating existing assets.
+        fresh_log = src_dir / "fresh.log"
+        fresh_log.write_text("fresh")
+        with pytest.raises(KeyError):
+            ReportGenerator(out_dir).generate(
+                _make_result([EvidenceRef(kind="log", path=fresh_log)]),
+                formats=("unknown_format",),
+            )
+        assert sorted(p.name for p in (out_dir / "assets").iterdir()) == [
+            "0-next.png",
+            "1-old.log",
+        ]
+
+        # Replace 0-next.png with a symlink to an external canary; next run must unlink, not overwrite canary.
+        canary = tmp_path / "canary.png"
+        canary.write_bytes(b"do-not-touch")
+        (out_dir / "assets" / "0-next.png").unlink()
+        (out_dir / "assets" / "0-next.png").symlink_to(canary)
+
+        run2_shot = tmp_path / "src2" / "next.png"
+        run2_shot.parent.mkdir()
+        run2_shot.write_bytes(b"run2-bytes")
+
+        ReportGenerator(out_dir).generate(
+            _make_result([EvidenceRef(kind="screenshot", path=run2_shot)])
+        )
+        assert canary.read_bytes() == b"do-not-touch"
+        assert not (out_dir / "assets" / "0-next.png").is_symlink()
+        assert (out_dir / "assets" / "0-next.png").read_bytes() == b"run2-bytes"
+        assert sorted(p.name for p in (out_dir / "assets").iterdir()) == ["0-next.png"]
+
+        # Subsequent zero-evidence / SKIPPED run removes stale assets directory cleanly.
+        ReportGenerator(out_dir).generate(_make_result([], skipped=True))
+        assert not (out_dir / "assets").exists()
+    finally:
+        os.chmod(readonly_shot, 0o644)
+
+
+def test_generate_preserves_existing_assets_and_hardlinks_outside_cwd(tmp_path):
+    ext1 = tmp_path / "ext1" / "shot.png"
+    ext1.parent.mkdir()
+    ext1.write_bytes(b"first-shot")
+
+    out_dir = tmp_path / "nested" / "report_out"
+    assert out_dir.resolve() != Path.cwd().resolve()
+
+    first = ScenarioResult(
+        passed=True,
+        attempts=1,
+        timeline=Timeline(
+            run_id="r1",
+            scenario_name="s",
+            events=[
+                TimelineEvent(
+                    timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                    step_id="0:tap",
+                    action="tap",
+                    passed=True,
+                    evidence_refs=[EvidenceRef(kind="screenshot", path=ext1)],
+                )
+            ],
+        ),
+    )
+    ReportGenerator(out_dir).generate(first)
+    assert (out_dir / "assets" / "0-shot.png").read_bytes() == b"first-shot"
+
+    ext2 = tmp_path / "ext2" / "shot.png"
+    ext2.parent.mkdir()
+    ext2.write_bytes(b"second-shot")
+
+    hardlink_src = tmp_path / "ext2" / "linked.log"
+    hardlink_src.write_text("hardlinked")
+    os.link(hardlink_src, out_dir / "assets" / "2-linked.log")
+
+    # External ext2 comes BEFORE existing relative assets/0-shot.png; must NOT overwrite 0-shot.png!
+    second = ScenarioResult(
+        passed=True,
+        attempts=1,
+        timeline=Timeline(
+            run_id="r2",
+            scenario_name="s",
+            events=[
+                TimelineEvent(
+                    timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                    step_id="0:tap",
+                    action="tap",
+                    passed=True,
+                    evidence_refs=[
+                        EvidenceRef(kind="screenshot", path=ext2),
+                        EvidenceRef(kind="screenshot", path=Path("assets/0-shot.png")),
+                        EvidenceRef(kind="log", path=hardlink_src),
+                    ],
+                )
+            ],
+        ),
+    )
+    paths = ReportGenerator(out_dir).generate(second)
+    data = json.loads(paths["json"].read_text())
+    refs = [r["path"] for r in data["timeline"]["events"][0]["evidence_refs"]]
+    assert refs == ["assets/1-shot.png", "assets/0-shot.png", "assets/2-linked.log"]
+    assert (out_dir / "assets" / "0-shot.png").read_bytes() == b"first-shot"
+    assert (out_dir / "assets" / "1-shot.png").read_bytes() == b"second-shot"
+    assert (out_dir / "assets" / "2-linked.log").read_text() == "hardlinked"
+    assert sorted(p.name for p in (out_dir / "assets").iterdir()) == [
+        "0-shot.png",
+        "1-shot.png",
+        "2-linked.log",
+    ]
+
 

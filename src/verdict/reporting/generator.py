@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -16,24 +17,81 @@ class ReportGenerator:
     def __init__(self, output_dir: Path) -> None:
         self.output_dir = output_dir
 
+    def _resolve_source(self, path: Path, resolved_assets_dir: Path) -> Path | None:
+        if not path.is_absolute():
+            candidate_in_output = self.output_dir / path
+            if candidate_in_output.is_file():
+                resolved_candidate = candidate_in_output.resolve()
+                if resolved_candidate.is_relative_to(resolved_assets_dir):
+                    return resolved_candidate
+        if path.is_file():
+            return path.resolve()
+        return None
+
+    def _prune_assets(self, assets_dir: Path, retained_files: set[Path]) -> None:
+        if not assets_dir.exists():
+            return
+        for child in list(assets_dir.rglob("*")):
+            if child.is_symlink() or (
+                child.is_file() and child.resolve() not in retained_files
+            ):
+                child.unlink()
+        for child in sorted(
+            (p for p in assets_dir.rglob("*") if p.is_dir()),
+            key=lambda p: len(p.parts),
+            reverse=True,
+        ):
+            if not any(child.iterdir()):
+                child.rmdir()
+        if not any(assets_dir.iterdir()):
+            assets_dir.rmdir()
+
     def _bundle_evidence(self, result: ScenarioResult) -> ScenarioResult:
         assets_dir = self.output_dir / "assets"
+        if assets_dir.is_symlink():
+            assets_dir.unlink()
+        resolved_assets_dir = assets_dir.resolve()
         copied: dict[Path, Path] = {}
+        retained_files: set[Path] = set()
+        reserved_names: set[str] = set()
+
+        for event in result.timeline.events:
+            for ref in event.all_evidence_refs:
+                resolved_src = self._resolve_source(ref.path, resolved_assets_dir)
+                if resolved_src is not None and resolved_src.is_relative_to(resolved_assets_dir):
+                    rel_inside = resolved_src.relative_to(resolved_assets_dir)
+                    copied[resolved_src] = Path("assets") / rel_inside
+                    retained_files.add(resolved_src)
+                    reserved_names.add(rel_inside.parts[0])
+
         next_index = 0
 
         def rewrite_ref(ref: EvidenceRef) -> EvidenceRef:
             nonlocal next_index
-            if not ref.path.is_file():
+            resolved_src = self._resolve_source(ref.path, resolved_assets_dir)
+            if resolved_src is None:
                 return ref
-            resolved_src = ref.path.resolve()
             if resolved_src in copied:
                 return ref.model_copy(update={"path": copied[resolved_src]})
-            dest_name = f"{next_index}-{ref.path.name}"
-            next_index += 1
+            while True:
+                candidate = f"{next_index}-{ref.path.name}"
+                next_index += 1
+                if candidate not in reserved_names:
+                    dest_name = candidate
+                    break
+            reserved_names.add(dest_name)
             assets_dir.mkdir(parents=True, exist_ok=True)
             dest_file = assets_dir / dest_name
-            if dest_file.resolve() != resolved_src:
-                shutil.copy2(resolved_src, dest_file)
+            if dest_file.is_symlink():
+                dest_file.unlink()
+                shutil.copyfile(resolved_src, dest_file)
+            elif dest_file.exists():
+                if not os.path.samefile(resolved_src, dest_file):
+                    dest_file.unlink()
+                    shutil.copyfile(resolved_src, dest_file)
+            else:
+                shutil.copyfile(resolved_src, dest_file)
+            retained_files.add(dest_file.resolve())
             rel_path = Path("assets") / dest_name
             copied[resolved_src] = rel_path
             return ref.model_copy(update={"path": rel_path})
@@ -55,6 +113,7 @@ class ReportGenerator:
                     }
                 )
             )
+        self._prune_assets(assets_dir, retained_files)
         return result.model_copy(
             update={"timeline": result.timeline.model_copy(update={"events": events})}
         )
@@ -62,13 +121,14 @@ class ReportGenerator:
     def generate(
         self, result: ScenarioResult, formats: tuple[str, ...] = DEFAULT_FORMATS
     ) -> dict[str, Path]:
-        self.output_dir.mkdir(parents=True, exist_ok=True)
         if not formats:
+            self.output_dir.mkdir(parents=True, exist_ok=True)
             return {}
+        renderers = [(name, report_renderer_registry.get(name)) for name in formats]
+        self.output_dir.mkdir(parents=True, exist_ok=True)
         portable_result = self._bundle_evidence(result)
         paths: dict[str, Path] = {}
-        for name in formats:
-            renderer = report_renderer_registry.get(name)
+        for name, renderer in renderers:
             content = renderer.render(portable_result)
             path = self.output_dir / f"report.{renderer.extension}"
             path.write_text(content)

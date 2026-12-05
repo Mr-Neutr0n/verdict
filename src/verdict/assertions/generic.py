@@ -68,7 +68,7 @@ class ScreenshotCapturedAssertion:
         path = ctx.driver.screenshot()
         return AssertionResult(
             passed=path.exists(),
-            message=f"screenshot captured at {path}",
+            message="screenshot captured",
             evidence_refs=[EvidenceRef(kind="screenshot", path=path)],
         )
 

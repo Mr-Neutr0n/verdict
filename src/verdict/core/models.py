@@ -6,7 +6,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_serializer, model_validator
 
 
 class Platform(str, Enum):
@@ -166,6 +166,10 @@ class EvidenceRef(BaseModel):
     kind: str
     path: Path
 
+    @field_serializer("path", when_used="json")
+    def _serialize_path_posix(self, path: Path) -> str:
+        return path.as_posix()
+
 
 class AssertionResult(BaseModel):
     passed: bool
@@ -181,6 +185,13 @@ class TimelineEvent(BaseModel):
     error: str | None = None
     evidence_refs: list[EvidenceRef] = Field(default_factory=list)
     assertion_results: list[AssertionResult] = Field(default_factory=list)
+
+    @property
+    def all_evidence_refs(self) -> list[EvidenceRef]:
+        refs = list(self.evidence_refs)
+        for assertion_result in self.assertion_results:
+            refs.extend(assertion_result.evidence_refs)
+        return refs
 
 
 class Timeline(BaseModel):
