@@ -29,7 +29,7 @@ pip install "verdict-mobile[ios]"
 
 ## 2-minute quickstart
 
-1. Clone this repository so the bundled `examples/` scenarios and `docs/assets/demo.tape` script are in your working folder:
+1. Install `verdict-mobile` onto `PATH` with `pip install verdict-mobile` (or prefix `verdict` commands below with `uvx --from verdict-mobile`, and `uvx --from "verdict-mobile[ios]"` on iOS), then clone this repository for the bundled `examples/` scenarios and `docs/assets/demo.tape` script:
 
 ```bash
 git clone https://github.com/divydvd/verdict.git
@@ -43,12 +43,11 @@ verdict run examples/android_smoke.yaml --output-dir verdict-report
 ```
 
 3. Open `verdict-report/report.html` (or read `verdict-report/report.md` and `verdict-report/report.json`) to inspect step timings, assertions, and evidence. To record a terminal demo GIF with Charmbracelet `vhs` from this repository checkout, run `vhs docs/assets/demo.tape` (see [`docs/assets/demo.tape`](docs/assets/demo.tape)).
-4. On macOS with Appium and an iPhone or Simulator, check your host and run [`examples/ios_smoke.yaml`](examples/ios_smoke.yaml):
+4. On macOS with Appium (`pip install "verdict-mobile[ios]"`) and a booted iOS Simulator, check your host and run [`examples/ios_smoke.yaml`](examples/ios_smoke.yaml) (for a physical iPhone, add WebDriverAgent signing capabilities as shown in [iOS device tests](#ios-device-tests)):
 
 ```bash
-verdict doctor ios --capabilities-file ~/.verdict/ios-capabilities.json
-verdict run examples/ios_smoke.yaml --platform ios --device UDID \
-  --capabilities-file ~/.verdict/ios-capabilities.json --output-dir verdict-report
+verdict doctor ios --device UDID
+verdict run examples/ios_smoke.yaml --platform ios --device UDID --output-dir verdict-report
 ```
 
 Write your own scenario in YAML and pass runtime variables with `-e KEY=VALUE`:
@@ -153,7 +152,7 @@ verdict baseline com.example.app.debug --packages-prefix com.example.app --dir "
 - Rejects `emulator-*` targets by default unless `--allow-emulator` is passed.
 - Records installed package versions, the pulled pretest APK with its SHA-256, keyboard and display settings, and debuggable app data via `run-as` with per-file checksums.
 - Switches to another enabled keyboard before backup so the IME process does not mutate files mid-copy. The fallback keyboard stays active until `select_keyboard` or `verdict restore` runs.
-- Exit `0`: baseline saved. Exit `2`: `BLOCKED: <reason>` with the phone left unchanged.
+- Exit `0`: baseline saved. Exit `2`: `BLOCKED: <reason>` (preflight leaves the phone untouched; a backup failure after `am force-stop` restores the previous keyboard setting).
 
 After the test, `verdict restore` returns the phone to the recorded state:
 
@@ -161,7 +160,7 @@ After the test, `verdict restore` returns the phone to the recorded state:
 verdict restore com.example.app.debug --dir "$EVIDENCE" --result PASS [--allow-emulator]
 ```
 
-- Pass `--result PASS`, `--result FAIL`, or `--result BLOCKED` (plus optional `--keep-backup` and `--allow-emulator`; emulators are rejected by default unless `--allow-emulator` is passed).
+- Pass `--result PASS`, `--result FAIL`, or `--result BLOCKED` (plus optional `--keep-backup` and `--allow-emulator`; emulators are rejected by default unless `--allow-emulator` was recorded at baseline or passed to `restore`).
 - After `PASS`, Verdict keeps the tested APK installed. After `FAIL` or `BLOCKED`, Verdict restores the pretest APK without downgrading and uninstalls only packages that were absent at baseline.
 - Restores debuggable app data, removes files created after baseline, restores display and keyboard settings, and prints a `| item | baseline | final | equal |` verification table.
 - Exit `0`: state matches baseline and backups are removed (unless `--keep-backup` is set). Exit `1`: a difference remains and backups stay on disk. Exit `2`: `BLOCKED: <reason>`.
@@ -170,11 +169,20 @@ verdict restore com.example.app.debug --dir "$EVIDENCE" --result PASS [--allow-e
 
 Verdict runs iOS scenarios through an Appium 3 server with the XCUITest driver (see [ADR-0009](docs/adr/0009-ios-driver-appium-xcuitest.md)). Install the iOS extra first with `pip install "verdict-mobile[ios]"`.
 
+For a physical iPhone, save your Apple signing capabilities in `~/.verdict/ios-capabilities.json` (a booted Simulator needs no signing file; omit `--capabilities-file` on Simulator):
+
+```json
+{
+  "appium:xcodeOrgId": "TEAMID",
+  "appium:xcodeSigningId": "Apple Development"
+}
+```
+
 Check that your Mac and target device are ready:
 
 ```bash
 verdict doctor ios --device UDID --appium-url http://127.0.0.1:4723 \
-  --capability appium:xcodeOrgId=TEAMID --capabilities-file ~/.verdict/ios-capabilities.json
+  --capabilities-file ~/.verdict/ios-capabilities.json
 ```
 
 - Checks Xcode, `appium`, the `xcuitest` driver, the Appium server, `ffmpeg`, the USB-connected iPhone or booted Simulator, Developer Mode, WebDriverAgent (WDA) signing, and the `ios` extra.

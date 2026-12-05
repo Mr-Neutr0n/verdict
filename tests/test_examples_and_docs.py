@@ -261,6 +261,8 @@ def test_readme_has_quickstart_sections_honest_roadmap_and_valid_links() -> None
     assert quickstart_section.index("git clone") < quickstart_section.index(
         "verdict run examples/android_smoke.yaml",
     )
+    assert "uvx --from verdict-mobile" in quickstart_section
+    assert "--capabilities-file" not in quickstart_section
 
     baseline_section = readme_text.split("## Android baseline and restore", 1)[1].split(
         "\n## ",
@@ -269,6 +271,11 @@ def test_readme_has_quickstart_sections_honest_roadmap_and_valid_links() -> None
     assert "until `select_keyboard` or `verdict restore` runs" in baseline_section
     assert baseline_section.count("[--allow-emulator]") >= 2
     assert "rejected by default" in baseline_section
+    assert "with the phone left unchanged" not in baseline_section
+    assert "restores the previous keyboard" in baseline_section
+
+    ios_section = readme_text.split("## iOS device tests", 1)[1].split("\n## ", 1)[0]
+    assert '"appium:xcodeOrgId"' in ios_section
 
     for _label, link in re.findall(r"\[([^\]]+)\]\(([^)]+)\)", readme_text):
         if link.startswith(("http://", "https://", "#", "mailto:")):
