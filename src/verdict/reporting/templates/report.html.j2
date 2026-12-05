@@ -36,11 +36,11 @@
   <div class="evidence">
     {% for ref in event.evidence_refs %}
       {% if ref.kind == 'screenshot' %}
-        <img src="{{ ref.path }}" alt="{{ ref.kind }} for {{ event.step_id }}">
+        <img src="{{ ref.path.as_posix() }}" alt="{{ ref.kind }} for {{ event.step_id }}">
       {% elif ref.kind == 'recording' %}
-        <video src="{{ ref.path }}" controls></video>
+        <video src="{{ ref.path.as_posix() }}" controls></video>
       {% else %}
-        <p>{{ ref.kind }}: <a href="{{ ref.path }}">{{ ref.path }}</a></p>
+        <p>{{ ref.kind }}: <a href="{{ ref.path.as_posix() }}">{{ ref.path.as_posix() }}</a></p>
       {% endif %}
     {% endfor %}
   </div>

@@ -18,7 +18,7 @@ def _render_event(event: TimelineEvent) -> list[str]:
     if event.evidence_refs:
         lines.append("- **Evidence:**")
         for ref in event.evidence_refs:
-            lines.append(f"  - {ref.kind}: `{ref.path}`")
+            lines.append(f"  - {ref.kind}: `{ref.path.as_posix()}`")
     lines.append("")
     return lines
 
