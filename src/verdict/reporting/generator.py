@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 
 from verdict.core.models import EvidenceRef, TimelineEvent
@@ -12,6 +13,21 @@ from verdict.reporting.base import report_renderer_registry
 from verdict.scenario_engine.runner import ScenarioResult
 
 DEFAULT_FORMATS = ("json", "markdown", "html")
+_SEEN_EXTENSIONS: dict[str, str] = {"json": "json", "markdown": "md", "html": "html"}
+
+
+def _remove_entry(path: Path) -> None:
+    if path.is_symlink() or path.is_file():
+        path.unlink(missing_ok=True)
+    elif path.exists():
+        with suppress(OSError):
+            path.chmod(0o700)
+        for root, dirs, _ in os.walk(path, followlinks=False):
+            for d in dirs:
+                if not (sub := Path(root) / d).is_symlink():
+                    with suppress(OSError):
+                        sub.chmod(0o700)
+        shutil.rmtree(path, ignore_errors=True)
 
 
 class ReportGenerator:
@@ -74,39 +90,30 @@ class ReportGenerator:
                 return ref
             if resolved_src in assigned:
                 return ref.model_copy(update={"path": assigned[resolved_src]})
-            while True:
+            candidate = f"{next_index}-{ref.path.name}"
+            next_index += 1
+            while candidate in reserved_names:
                 candidate = f"{next_index}-{ref.path.name}"
                 next_index += 1
-                if candidate not in reserved_names:
-                    dest_rel = Path(candidate)
-                    break
             reserved_names.add(candidate)
-            rel_path = Path("assets") / dest_rel
+            dest_rel, rel_path = Path(candidate), Path("assets") / candidate
             assigned[resolved_src] = rel_path
             copy_plan.append((resolved_src, dest_rel))
             return ref.model_copy(update={"path": rel_path})
 
-        events: list[TimelineEvent] = []
-        for event in result.timeline.events:
-            rewritten_event_refs = [plan_ref(ref) for ref in event.evidence_refs]
-            rewritten_assertions = [
-                ar.model_copy(
-                    update={"evidence_refs": [plan_ref(ref) for ref in ar.evidence_refs]}
-                )
-                for ar in event.assertion_results
-            ]
-            events.append(
-                event.model_copy(
-                    update={
-                        "evidence_refs": rewritten_event_refs,
-                        "assertion_results": rewritten_assertions,
-                    }
-                )
+        events: list[TimelineEvent] = [
+            e.model_copy(
+                update={
+                    "evidence_refs": [plan_ref(r) for r in e.evidence_refs],
+                    "assertion_results": [
+                        ar.model_copy(update={"evidence_refs": [plan_ref(r) for r in ar.evidence_refs]})
+                        for ar in e.assertion_results
+                    ],
+                }
             )
-        portable = result.model_copy(
-            update={"timeline": result.timeline.model_copy(update={"events": events})}
-        )
-        return portable, copy_plan
+            for e in result.timeline.events
+        ]
+        return result.model_copy(update={"timeline": result.timeline.model_copy(update={"events": events})}), copy_plan
 
     def generate(
         self, result: ScenarioResult, formats: tuple[str, ...] = DEFAULT_FORMATS
@@ -115,6 +122,8 @@ class ReportGenerator:
             self.output_dir.mkdir(parents=True, exist_ok=True)
             return {}
         renderers = [(name, report_renderer_registry.get(name)) for name in formats]
+        for name, renderer in renderers:
+            _SEEN_EXTENSIONS[name] = renderer.extension
         portable_result, copy_plan = self._plan_bundle(result)
         rendered = [
             (name, renderer.extension, renderer.render(portable_result))
@@ -132,31 +141,48 @@ class ReportGenerator:
             for idx, (_name, extension, content) in enumerate(rendered):
                 (staging_dir / f"{idx}-report.{extension}").write_text(content)
 
+            backups: list[tuple[Path, Path]] = []
             assets_dir = self.output_dir / "assets"
-            if assets_dir.is_symlink() or assets_dir.exists():
-                assets_dir.replace(staging_dir / "old-assets")
-            if copy_plan:
-                staged_assets.replace(assets_dir)
+            had_old_assets = assets_dir.is_symlink() or assets_dir.exists()
 
-            paths: dict[str, Path] = {}
-            for idx, (name, extension, _content) in enumerate(rendered):
-                dest_report = self.output_dir / f"report.{extension}"
-                if dest_report.exists() and dest_report.is_dir() and not dest_report.is_symlink():
-                    dest_report.replace(staging_dir / f"old-report-dir-{idx}")
-                (staging_dir / f"{idx}-report.{extension}").replace(dest_report)
-                paths[name] = dest_report
+            def stash(live: Path, slot: str) -> None:
+                if live.is_symlink() or live.exists():
+                    if not live.is_symlink() and live.is_dir():
+                        with suppress(OSError):
+                            live.chmod(0o700)
+                    bak = staging_dir / slot
+                    live.replace(bak)
+                    backups.append((bak, live))
 
-            written_names = {path.name for path in paths.values()}
-            for entry in list(self.output_dir.iterdir()):
-                ext_part = entry.name.removeprefix("report.")
-                if (
-                    entry.name != ext_part
-                    and ext_part
-                    and "." not in ext_part
-                    and entry.name not in written_names
-                    and (entry.is_symlink() or entry.is_file())
-                ):
-                    entry.unlink()
+            try:
+                stash(assets_dir, "old-assets")
+                if copy_plan:
+                    staged_assets.replace(assets_dir)
+                paths: dict[str, Path] = {}
+                for idx, (name, extension, _content) in enumerate(rendered):
+                    dest_report = self.output_dir / f"report.{extension}"
+                    stash(dest_report, f"old-report-{idx}")
+                    (staging_dir / f"{idx}-report.{extension}").replace(dest_report)
+                    paths[name] = dest_report
+            except BaseException:
+                if not had_old_assets:
+                    _remove_entry(assets_dir)
+                for bak, live in reversed(backups):
+                    _remove_entry(live)
+                    if bak.is_symlink() or bak.exists():
+                        bak.replace(live)
+                raise
+
+            factories = report_renderer_registry._factories
+            known_exts = (
+                {"json", "md", "html"}
+                | {e for k, e in _SEEN_EXTENSIONS.items() if k in factories}
+                | {e for f in factories.values() if isinstance(e := getattr(f, "extension", None), str)}
+            )
+            for ext in known_exts - {ext for _n, ext, _c in rendered}:
+                stale = self.output_dir / f"report.{ext}"
+                if stale.is_symlink() or stale.is_file():
+                    stale.unlink(missing_ok=True)
             return paths
         finally:
-            shutil.rmtree(staging_dir, ignore_errors=True)
+            _remove_entry(staging_dir)

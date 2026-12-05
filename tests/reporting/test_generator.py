@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -596,3 +597,140 @@ def test_generate_cleanup_does_not_initialize_unrequested_renderers(tmp_path):
 
     assert (out_dir / "report.json").exists()
     assert not (out_dir / "report.html").exists()
+
+
+def test_generate_preserves_unrelated_report_files_and_prunes_multidot_extensions(tmp_path):
+    out_dir = tmp_path / "custom_ext_out"
+    out_dir.mkdir()
+    user_notes = out_dir / "report.txt"
+    user_notes.write_text("keep-me")
+    raw_shot = out_dir / "report.png"
+    raw_shot.write_bytes(b"png-data")
+
+    class _JunitRenderer:
+        name = "junit_test"
+        extension = "junit.xml"
+
+        def render(self, result: ScenarioResult) -> str:
+            return "<testsuite/>"
+
+    result = ScenarioResult(
+        passed=True,
+        attempts=1,
+        timeline=Timeline(
+            run_id="r-ext",
+            scenario_name="s",
+            events=[
+                TimelineEvent(
+                    timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                    step_id="0:tap",
+                    action="tap",
+                    passed=True,
+                    evidence_refs=[EvidenceRef(kind="screenshot", path=raw_shot)],
+                )
+            ],
+        ),
+    )
+
+    report_renderer_registry.register("junit_test", _JunitRenderer)
+    try:
+        ReportGenerator(out_dir).generate(result, formats=("json", "junit_test"))
+        assert (out_dir / "report.junit.xml").exists()
+        assert user_notes.read_text() == "keep-me"
+        assert raw_shot.read_bytes() == b"png-data"
+
+        ReportGenerator(out_dir).generate(result, formats=("json",))
+    finally:
+        report_renderer_registry._factories.pop("junit_test", None)
+
+    assert (out_dir / "report.json").exists()
+    assert not (out_dir / "report.junit.xml").exists()
+    assert user_notes.read_text() == "keep-me"
+    assert raw_shot.read_bytes() == b"png-data"
+
+
+def test_generate_cleans_readonly_dirs_and_rolls_back_mid_staging_or_publish_errors(
+    tmp_path, monkeypatch
+):
+    shot1 = tmp_path / "src" / "one.png"
+    shot2 = tmp_path / "src" / "two.png"
+    shot1.parent.mkdir()
+    shot1.write_bytes(b"one")
+    shot2.write_bytes(b"two")
+
+    def _res(run_id: str, shots: list[Path]) -> ScenarioResult:
+        return ScenarioResult(
+            passed=True,
+            attempts=1,
+            timeline=Timeline(
+                run_id=run_id,
+                scenario_name="s",
+                events=[
+                    TimelineEvent(
+                        timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+                        step_id="0:tap",
+                        action="tap",
+                        passed=True,
+                        evidence_refs=[EvidenceRef(kind="screenshot", path=p) for p in shots],
+                    )
+                ],
+            ),
+        )
+
+    out_dir = tmp_path / "rollback_out"
+    ReportGenerator(out_dir).generate(_res("r1", [shot1]))
+
+    # 1. Read-only (0o555) stale directory inside assets/ is unlocked and removed without leaking .verdict-stage-*.
+    ro_dir = out_dir / "assets" / "readonly_sub"
+    ro_dir.mkdir()
+    (ro_dir / "locked.txt").write_text("locked")
+    ro_dir.chmod(0o555)
+    try:
+        ReportGenerator(out_dir).generate(_res("r1", [shot1]))
+        assert not ro_dir.exists()
+        assert [p.name for p in out_dir.iterdir() if p.name.startswith(".verdict-stage-")] == []
+
+        orig_json = (out_dir / "report.json").read_text()
+
+        # 2. Mid-copy failure after mkdtemp() preserves published bundle and removes .verdict-stage-*.
+        real_copyfile = shutil.copyfile
+        calls = 0
+
+        def _fail_second_copy(src, dst, *, follow_symlinks=True):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise OSError("disk full during copy")
+            return real_copyfile(src, dst, follow_symlinks=follow_symlinks)
+
+        with monkeypatch.context() as mp:
+            mp.setattr(shutil, "copyfile", _fail_second_copy)
+            with pytest.raises(OSError, match="disk full during copy"):
+                ReportGenerator(out_dir).generate(_res("r2", [shot1, shot2]))
+
+        assert (out_dir / "assets" / "0-one.png").read_bytes() == b"one"
+        assert not (out_dir / "assets" / "1-two.png").exists()
+        assert (out_dir / "report.json").read_text() == orig_json
+        assert [p.name for p in out_dir.iterdir() if p.name.startswith(".verdict-stage-")] == []
+
+        # 3. Mid-publish failure after moving old-assets rolls back assets/ and report.* cleanly.
+        real_replace = Path.replace
+
+        def _fail_on_html_publish(self: Path, target: Path) -> Path:
+            if Path(target).name == "report.html" and self.name.endswith("-report.html"):
+                raise OSError("Simulated publish failure")
+            return real_replace(self, target)
+
+        with monkeypatch.context() as mp:
+            mp.setattr(Path, "replace", _fail_on_html_publish)
+            with pytest.raises(OSError, match="Simulated publish failure"):
+                ReportGenerator(out_dir).generate(_res("r3", [shot2]))
+
+        assert (out_dir / "assets" / "0-one.png").read_bytes() == b"one"
+        assert not (out_dir / "assets" / "0-two.png").exists()
+        assert (out_dir / "report.json").read_text() == orig_json
+        assert [p.name for p in out_dir.iterdir() if p.name.startswith(".verdict-stage-")] == []
+    finally:
+        for p in out_dir.rglob("*"):
+            if p.is_dir() and not p.is_symlink():
+                p.chmod(0o700)
