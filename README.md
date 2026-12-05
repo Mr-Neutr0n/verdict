@@ -92,7 +92,7 @@ Read the architecture documents for module boundaries and design records:
 | Capability | Phase | Status | Notes |
 | --- | --- | --- | --- |
 | Declarative YAML scenario parser, retries, and runner | Phase 1 | **Shipped** | `ScenarioSpec`, variable substitution, platform filtering (`SKIPPED`), and failure evidence capture |
-| Android `uiautomator2` device driver | Phase 1 | **Shipped** | Tap, swipe, scroll, key events, clipboard, hierarchy dump, logcat, screenshots, and screen recording |
+| Android `uiautomator2` device driver | Phase 1 | **Shipped** | Tap, swipe, scroll, key events, app lifecycle, hierarchy dump, logcat, screenshots, and screen recording |
 | iOS Appium XCUITest driver + `verdict doctor ios` | Phase 1 | **Shipped** | Physical iPhone and Simulator support via `verdict-mobile[ios]` ([ADR-0009](docs/adr/0009-ios-driver-appium-xcuitest.md)) |
 | Android `verdict baseline` and `verdict restore` | Phase 1 | **Shipped** | Pretest APK, app-data checksums, display settings, and safe keyboard state restore |
 | Custom keyboard (IME) domain plugin (`verdict.domains.ime`) | Phase 1 | **Shipped** | `select_keyboard`, key-by-key typing, autocorrect, suggestion strip, swipe typing, and IME assertions |
@@ -145,7 +145,7 @@ verdict baseline com.example.app.debug --packages-prefix com.example.app --dir "
 ```
 
 - Records installed package versions, the pulled pretest APK with its SHA-256, keyboard and display settings, and debuggable app data via `run-as` with per-file checksums.
-- Switches away from the target package's keyboard during backup so the IME process does not mutate files mid-copy.
+- Switches to another enabled keyboard before backup so the IME process does not mutate files mid-copy. The fallback keyboard stays active until `select_keyboard` or `verdict restore` runs.
 - Exit `0`: baseline saved. Exit `2`: `BLOCKED: <reason>` with the phone left unchanged.
 
 After the test, `verdict restore` returns the phone to the recorded state:

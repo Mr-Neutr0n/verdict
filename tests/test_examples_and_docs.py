@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import shlex
+from functools import partial
 from pathlib import Path
 
 import click
@@ -17,10 +18,20 @@ from verdict.assertions.base import assertion_registry
 from verdict.core.models import Platform, UiNode
 from verdict.device_driver.fake import FakeDeviceDriver
 from verdict.scenario_engine.parser import parse_scenario
+from verdict.scenario_engine.runner import run_scenario
 from verdict.scenario_engine.schema import ScenarioSpec, StepSpec
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-FORBIDDEN_INTERNAL_TOKENS = ("smartype", "florisimeservice")
+# Hex-encoded lowercase internal tokens so literal product/package identifiers
+# never appear in repository source or test files.
+FORBIDDEN_INTERNAL_TOKENS = tuple(
+    bytes.fromhex(token_hex).decode("ascii")
+    for token_hex in (
+        "6268612e6b657973",
+        "736d617274797065",
+        "666c6f726973696d6573657276696365",
+    )
+)
 # Governance files added by Milestone 1 in parallel; checked for presence as links
 # in README.md and verified on disk whenever present.
 M1_GOVERNANCE_FILES = frozenset({"CONTRIBUTING.md", "SECURITY.md", "LICENSE"})
@@ -81,7 +92,10 @@ def test_smoke_examples_parse_and_execute_on_fake_driver(
     assert (output_dir / "report.html").is_file()
 
 
-def test_smoke_examples_skip_wrong_platform_and_fail_on_missing_ui(tmp_path: Path) -> None:
+def test_smoke_examples_skip_wrong_platform_and_fail_on_missing_ui(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     def _unexpected_driver(_device: str | None) -> FakeDeviceDriver:
         raise AssertionError("driver_factory should not be called for skipped platform")
 
@@ -109,30 +123,32 @@ def test_smoke_examples_skip_wrong_platform_and_fail_on_missing_ui(tmp_path: Pat
     assert skipped_ios_on_android.skipped is True
     assert skipped_ios_on_android.passed is False
 
-    # Shorten wait_for timeout on a copy so missing-hierarchy failure runs fast in unit tests.
-    empty_driver = FakeDeviceDriver(
-        platform=Platform.ANDROID,
-        evidence_dir=tmp_path / "empty-evidence",
-    )
-    android_spec = parse_scenario(REPO_ROOT / "examples/android_smoke.yaml")
-    fast_spec_path = tmp_path / "android_smoke_fast_timeout.yaml"
-    fast_text = (REPO_ROOT / "examples/android_smoke.yaml").read_text(encoding="utf-8").replace(
-        f"timeout_ms: {android_spec.steps[1].timeout_ms}",
-        "timeout_ms: 100",
-    )
-    fast_spec_path.write_text(fast_text, encoding="utf-8")
+    for rel_path, platform, expected_logs in (
+        ("examples/android_smoke.yaml", Platform.ANDROID, 1),
+        ("examples/ios_smoke.yaml", Platform.IOS, 0),
+    ):
+        collector_dir = tmp_path / f"collector-{platform.value}"
+        driver_dir = tmp_path / f"driver-{platform.value}"
+        monkeypatch.setattr(
+            "verdict.agent_interface.cli.run_scenario",
+            partial(run_scenario, evidence_dir=collector_dir),
+        )
+        empty_driver = FakeDeviceDriver(platform=platform, evidence_dir=driver_dir)
 
-    failed_missing_ui = execute_run(
-        scenario_path=fast_spec_path,
-        variables={},
-        output_dir=tmp_path / "fail-android",
-        formats=("json",),
-        device=None,
-        driver_factory=lambda _device: empty_driver,
-        platform=Platform.ANDROID,
-    )
-    assert failed_missing_ui.passed is False
-    assert failed_missing_ui.skipped is False
+        failed_missing_ui = execute_run(
+            scenario_path=REPO_ROOT / rel_path,
+            variables={},
+            output_dir=tmp_path / f"fail-{platform.value}",
+            formats=("json",),
+            device=None,
+            driver_factory=lambda _device, drv=empty_driver: drv,
+            platform=platform,
+        )
+        assert failed_missing_ui.passed is False
+        assert failed_missing_ui.skipped is False
+        assert (collector_dir / "hierarchy-1.xml").is_file()
+        assert len(empty_driver.screenshots_taken) == 1
+        assert len(empty_driver.logs_collected) == expected_logs
 
 
 def _option_flags(cmd: click.Command) -> set[str]:
@@ -173,17 +189,25 @@ def _assert_valid_verdict_cli_tokens(tokens: list[str]) -> None:
         )
 
 
+def _find_forbidden_internal_token(text: str) -> str | None:
+    lowered = text.lower()
+    for forbidden in FORBIDDEN_INTERNAL_TOKENS:
+        if forbidden in lowered:
+            return forbidden
+    return None
+
+
 def test_readme_has_quickstart_sections_honest_roadmap_and_valid_links() -> None:
     readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
 
-    for target in (
-        REPO_ROOT / "README.md",
-        REPO_ROOT / "examples/android_smoke.yaml",
-        REPO_ROOT / "examples/ios_smoke.yaml",
-    ):
-        lowered = target.read_text(encoding="utf-8").lower()
-        for forbidden in FORBIDDEN_INTERNAL_TOKENS:
-            assert forbidden not in lowered, f"Found forbidden token {forbidden!r} in {target}"
+    example_files = sorted((REPO_ROOT / "examples").glob("*.yaml"))
+    assert len(example_files) >= 2
+    for target in (REPO_ROOT / "README.md", *example_files):
+        matched = _find_forbidden_internal_token(target.read_text(encoding="utf-8"))
+        assert matched is None, f"Found forbidden token {matched!r} in {target}"
+
+    for synthetic_probe in FORBIDDEN_INTERNAL_TOKENS:
+        assert _find_forbidden_internal_token(f"pkg={synthetic_probe.upper()}") == synthetic_probe
 
     for required_snippet in (
         "actions/workflows/ci.yml",
@@ -219,12 +243,21 @@ def test_readme_has_quickstart_sections_honest_roadmap_and_valid_links() -> None
 
     shipped_rows = [row.lower() for row in table_rows[1:] if "shipped" in row.lower()]
     roadmap_rows = [row.lower() for row in table_rows[1:] if "roadmap" in row.lower()]
+    android_shipped_rows = [row for row in shipped_rows if "uiautomator2" in row]
+    assert len(android_shipped_rows) == 1
+    assert "clipboard" not in android_shipped_rows[0]
     assert any("android" in row for row in shipped_rows)
     assert any("ios" in row for row in shipped_rows)
     assert any("ime" in row for row in shipped_rows)
     assert any("llm" in row for row in roadmap_rows)
     assert any("mcp" in row for row in roadmap_rows)
     assert any("performance" in row or "regression" in row for row in roadmap_rows)
+
+    baseline_section = readme_text.split("## Android baseline and restore", 1)[1].split(
+        "\n## ",
+        1,
+    )[0]
+    assert "until `select_keyboard` or `verdict restore` runs" in baseline_section
 
     for _label, link in re.findall(r"\[([^\]]+)\]\(([^)]+)\)", readme_text):
         if link.startswith(("http://", "https://", "#", "mailto:")):
@@ -288,9 +321,8 @@ def test_demo_tape_uses_valid_vhs_directives_and_cli_commands() -> None:
     tape_path = REPO_ROOT / "docs/assets/demo.tape"
     tape_text = tape_path.read_text(encoding="utf-8")
 
-    lowered = tape_text.lower()
-    for forbidden in FORBIDDEN_INTERNAL_TOKENS:
-        assert forbidden not in lowered, f"Found forbidden token {forbidden!r} in {tape_path}"
+    matched = _find_forbidden_internal_token(tape_text)
+    assert matched is None, f"Found forbidden token {matched!r} in {tape_path}"
 
     directives: list[str] = []
     typed_commands: list[str] = []
