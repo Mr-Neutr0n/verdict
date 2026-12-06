@@ -402,4 +402,3 @@ def test_demo_gif_asset_is_valid_and_embedded_below_badges() -> None:
     assert sponsors_idx < embed_idx < install_idx, (
         "Expected demo GIF embed right below the badges and before ## Install"
     )
-
