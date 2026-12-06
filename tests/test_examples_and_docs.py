@@ -277,8 +277,16 @@ def test_readme_has_quickstart_sections_honest_roadmap_and_valid_links() -> None
     ios_section = readme_text.split("## iOS device tests", 1)[1].split("\n## ", 1)[0]
     assert '"appium:xcodeOrgId"' in ios_section
 
+    prose_without_fences = re.sub(r"```.*?```", "", readme_text, flags=re.DOTALL)
+    heading_slugs = {
+        re.sub(r"[^\w\s-]", "", heading.strip().lower()).replace(" ", "-")
+        for heading in re.findall(r"^#{1,6}\s+(.+)$", prose_without_fences, flags=re.MULTILINE)
+    }
     for _label, link in re.findall(r"\[([^\]]+)\]\(([^)]+)\)", readme_text):
-        if link.startswith(("http://", "https://", "#", "mailto:")):
+        if link.startswith("#"):
+            assert link[1:] in heading_slugs, f"Broken heading anchor in README.md: {link!r}"
+            continue
+        if link.startswith(("http://", "https://", "mailto:")):
             continue
         rel_target = link.split("#", 1)[0]
         if not rel_target:
@@ -518,10 +526,62 @@ def test_demo_gif_asset_is_valid_and_embedded_below_badges() -> None:
 
     readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     embed_snippet = "![Verdict terminal demo](docs/assets/demo.gif)"
+    bmc_badge_snippet = (
+        "[![Buy Me a Coffee](https://img.shields.io/badge/"
+        "Buy%20Me%20a%20Coffee-%245-FFDD00?logo=buy-me-a-coffee&logoColor=black)]"
+        "(https://buymeacoffee.com/divydwivedi)"
+    )
     assert embed_snippet in readme_text
+    assert bmc_badge_snippet in readme_text
     sponsors_idx = readme_text.index("https://github.com/sponsors/divydvd")
+    bmc_badge_idx = readme_text.index(bmc_badge_snippet)
     embed_idx = readme_text.index(embed_snippet)
     install_idx = readme_text.index("## Install")
-    assert sponsors_idx < embed_idx < install_idx, (
-        "Expected demo GIF embed right below the badges and before ## Install"
+    assert sponsors_idx < bmc_badge_idx < embed_idx < install_idx, (
+        "Expected Buy Me a Coffee badge after Sponsors badge and demo GIF below badges"
     )
+
+
+def test_readme_support_and_sponsorship_section_lists_badges_tiers_and_supporters() -> None:
+    readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "## Support and sponsorship" in readme_text
+    support_section = readme_text.split("## Support and sponsorship", 1)[1]
+    assert "\n## " not in support_section, (
+        "Expected ## Support and sponsorship to be the bottom top-level section of README.md"
+    )
+
+    assert re.search(
+        r"\[!\[GitHub Sponsors\]\([^\)]+\)\]\(https://github\.com/sponsors/divydvd\)",
+        support_section,
+    )
+    assert re.search(
+        r"\[!\[Buy Me a Coffee\]\([^\)]+\)\]\(https://buymeacoffee\.com/divydwivedi\)",
+        support_section,
+    )
+
+    tier_rows = [
+        line
+        for line in support_section.splitlines()
+        if line.strip().startswith("|") and "---" not in line
+    ]
+    assert len(tier_rows) == 4, "Expected header plus 3 sponsorship tier rows"
+    parsed_tiers = {}
+    for row in tier_rows[1:]:
+        cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+        assert len(cells) == 4, f"Expected 4 columns in sponsorship tier row: {row!r}"
+        parsed_tiers[cells[0]] = (cells[1], cells[2], cells[3])
+
+    assert {tier: price for tier, (price, _, _) in parsed_tiers.items()} == {
+        "**Buy me a coffee**": "`$5` one-time (`1` coffee)",
+        "**Community Supporter**": "`$5 / month`",
+        "**Featured Backer**": "`$15 / month` or `$15` (`3` coffees)",
+    }
+    assert "https://buymeacoffee.com/divydwivedi" in parsed_tiers["**Buy me a coffee**"][1]
+    assert "https://github.com/sponsors/divydvd" in parsed_tiers["**Buy me a coffee**"][1]
+    assert "https://github.com/sponsors/divydvd" in parsed_tiers["**Community Supporter**"][1]
+    assert "https://github.com/sponsors/divydvd" in parsed_tiers["**Featured Backer**"][1]
+    assert "https://buymeacoffee.com/divydwivedi" in parsed_tiers["**Featured Backer**"][1]
+
+    assert "### Supporters" in support_section
+    supporters_subsection = support_section.split("### Supporters", 1)[1]
+    assert "Featured Backer" in supporters_subsection
