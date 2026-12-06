@@ -565,19 +565,22 @@ def test_readme_support_and_sponsorship_section_lists_badges_tiers_and_supporter
         if line.strip().startswith("|") and "---" not in line
     ]
     assert len(tier_rows) == 4, "Expected header plus 3 sponsorship tier rows"
-    data_rows = tier_rows[1:]
-    assert any(
-        "buy me a coffee" in row.lower() and "$5" in row and "1" in row
-        for row in data_rows
-    )
-    assert any(
-        "community supporter" in row.lower() and "$5 / month" in row
-        for row in data_rows
-    )
-    assert any(
-        "featured backer" in row.lower() and "$15 / month" in row and "3" in row
-        for row in data_rows
-    )
+    parsed_tiers = {}
+    for row in tier_rows[1:]:
+        cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+        assert len(cells) == 4, f"Expected 4 columns in sponsorship tier row: {row!r}"
+        parsed_tiers[cells[0]] = (cells[1], cells[2], cells[3])
+
+    assert {tier: price for tier, (price, _, _) in parsed_tiers.items()} == {
+        "**Buy me a coffee**": "`$5` one-time (`1` coffee)",
+        "**Community Supporter**": "`$5 / month`",
+        "**Featured Backer**": "`$15 / month` or `$15` (`3` coffees)",
+    }
+    assert "https://buymeacoffee.com/divydwivedi" in parsed_tiers["**Buy me a coffee**"][1]
+    assert "https://github.com/sponsors/divydvd" in parsed_tiers["**Buy me a coffee**"][1]
+    assert "https://github.com/sponsors/divydvd" in parsed_tiers["**Community Supporter**"][1]
+    assert "https://github.com/sponsors/divydvd" in parsed_tiers["**Featured Backer**"][1]
+    assert "https://buymeacoffee.com/divydwivedi" in parsed_tiers["**Featured Backer**"][1]
 
     assert "### Supporters" in support_section
     supporters_subsection = support_section.split("### Supporters", 1)[1]

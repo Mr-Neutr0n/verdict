@@ -46,7 +46,7 @@ Visitors see both funding platforms in GitHub's Sponsor modal and in `README.md`
 - Owner waivers: none.
 - Required blockers: none.
 - Optional limits: GitHub's live Sponsor button modal rendering on `github.com/divydvd/verdict` updates after merge to `main`; mitigated by `T1` schema validation against GitHub's documented `FUNDING.yml` keys.
-- Reassessment: Initial pre-implementation matrix.
+- Reassessment: Step-5 `single-reviewer` review at `a25c41d` returned `0` findings. In Round 1 on PR #36 (`#discussion_r4816180789`), `copilot-pull-request-reviewer` noted that substring checks in `T3` (`"$5" in row` and `"3" in row`) could pass on mutated prices or coffee counts such as `$50` or `30` coffees; replaced substring checks in `tests/test_examples_and_docs.py` with exact cell parsing for tier names, complete price cells, and platform links.
 
 ## Tasks
 
