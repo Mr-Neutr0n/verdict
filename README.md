@@ -8,6 +8,8 @@ Deterministic end-to-end mobile testing for Android, iOS, and custom keyboards â
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![GitHub Sponsors](https://img.shields.io/github/sponsors/divydvd?label=Sponsor)](https://github.com/sponsors/divydvd)
 
+![Verdict terminal demo](docs/assets/demo.gif)
+
 ## Install
 
 Run the CLI directly with `uvx` and zero setup:

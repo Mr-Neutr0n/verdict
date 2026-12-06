@@ -377,3 +377,29 @@ def test_demo_tape_uses_valid_vhs_directives_and_cli_commands() -> None:
                 assert (REPO_ROOT / tokens[2]).is_file(), (
                     f"Missing scenario referenced in tape: {tokens[2]!r}"
                 )
+
+
+def test_demo_gif_asset_is_valid_and_embedded_below_badges() -> None:
+    gif_path = REPO_ROOT / "docs/assets/demo.gif"
+    assert gif_path.is_file(), "Expected rendered terminal demo at docs/assets/demo.gif"
+
+    gif_bytes = gif_path.read_bytes()
+    assert len(gif_bytes) > 10_000, "Expected non-trivial animated GIF payload"
+    assert gif_bytes[:6] in (b"GIF87a", b"GIF89a"), f"Invalid GIF header: {gif_bytes[:6]!r}"
+    assert gif_bytes[-1] == 0x3B, "Expected GIF trailer byte 0x3B"
+
+    width = int.from_bytes(gif_bytes[6:8], "little")
+    height = int.from_bytes(gif_bytes[8:10], "little")
+    assert (width, height) == (1000, 620), f"Unexpected GIF dimensions: {width}x{height}"
+    assert gif_bytes.count(b"\x21\xf9\x04") >= 10, "Expected multi-frame animated GIF"
+
+    readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    embed_snippet = "![Verdict terminal demo](docs/assets/demo.gif)"
+    assert embed_snippet in readme_text
+    sponsors_idx = readme_text.index("https://github.com/sponsors/divydvd")
+    embed_idx = readme_text.index(embed_snippet)
+    install_idx = readme_text.index("## Install")
+    assert sponsors_idx < embed_idx < install_idx, (
+        "Expected demo GIF embed right below the badges and before ## Install"
+    )
+
