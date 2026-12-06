@@ -379,19 +379,142 @@ def test_demo_tape_uses_valid_vhs_directives_and_cli_commands() -> None:
                 )
 
 
+def _read_gif_subblocks(data: bytes, pos: int) -> tuple[int, int]:
+    """Advance past a sequence of GIF data sub-blocks terminated by 0x00."""
+    total_payload = 0
+    while True:
+        if pos >= len(data):
+            raise ValueError("Truncated GIF sub-block stream")
+        block_len = data[pos]
+        pos += 1
+        if block_len == 0:
+            return pos, total_payload
+        if pos + block_len > len(data):
+            raise ValueError("Truncated GIF sub-block payload")
+        total_payload += block_len
+        pos += block_len
+
+
+def _parse_gif_structure(data: bytes) -> tuple[int, int, int]:
+    """Validate GIF87a/GIF89a block structure and return (width, height, frame_count)."""
+    if len(data) < 14 or data[:6] not in (b"GIF87a", b"GIF89a"):
+        raise ValueError("Invalid GIF header")
+
+    width = int.from_bytes(data[6:8], "little")
+    height = int.from_bytes(data[8:10], "little")
+    if width <= 0 or height <= 0:
+        raise ValueError(f"Invalid logical screen dimensions: {width}x{height}")
+
+    packed = data[10]
+    pos = 13
+    if packed & 0x80:
+        gct_bytes = 3 * (1 << ((packed & 0x07) + 1))
+        if pos + gct_bytes > len(data):
+            raise ValueError("Truncated Global Color Table")
+        pos += gct_bytes
+
+    frame_count = 0
+    while pos < len(data):
+        sentinel = data[pos]
+        pos += 1
+        if sentinel == 0x3B:
+            if pos != len(data):
+                raise ValueError("Unexpected trailing bytes after GIF trailer")
+            if frame_count == 0:
+                raise ValueError("GIF contains zero image frames")
+            return width, height, frame_count
+
+        if sentinel == 0x21:
+            if pos >= len(data):
+                raise ValueError("Truncated GIF extension header")
+            ext_label = data[pos]
+            pos += 1
+            if ext_label == 0xF9:
+                # Graphic Control Extension must have a 4-byte block and 0x00 terminator.
+                if pos + 6 > len(data) or data[pos] != 4 or data[pos + 5] != 0:
+                    raise ValueError("Malformed Graphic Control Extension")
+                pos += 6
+            else:
+                pos, _ = _read_gif_subblocks(data, pos)
+            continue
+
+        if sentinel == 0x2C:
+            if pos + 9 > len(data):
+                raise ValueError("Truncated Image Descriptor")
+            left = int.from_bytes(data[pos : pos + 2], "little")
+            top = int.from_bytes(data[pos + 2 : pos + 4], "little")
+            img_w = int.from_bytes(data[pos + 4 : pos + 6], "little")
+            img_h = int.from_bytes(data[pos + 6 : pos + 8], "little")
+            img_packed = data[pos + 8]
+            pos += 9
+            if img_w <= 0 or img_h <= 0 or left + img_w > width or top + img_h > height:
+                raise ValueError("Image Descriptor out of logical screen bounds")
+            if img_packed & 0x80:
+                lct_bytes = 3 * (1 << ((img_packed & 0x07) + 1))
+                if pos + lct_bytes > len(data):
+                    raise ValueError("Truncated Local Color Table")
+                pos += lct_bytes
+            if pos >= len(data):
+                raise ValueError("Missing LZW minimum code size")
+            lzw_min_code_size = data[pos]
+            pos += 1
+            if not (2 <= lzw_min_code_size <= 8):
+                raise ValueError(f"Invalid LZW minimum code size: {lzw_min_code_size}")
+            pos, payload_bytes = _read_gif_subblocks(data, pos)
+            if payload_bytes == 0:
+                raise ValueError("Empty LZW image data block")
+            frame_count += 1
+            continue
+
+        raise ValueError(f"Unknown GIF block introducer: 0x{sentinel:02X}")
+
+    raise ValueError("Missing GIF trailer 0x3B")
+
+
+def test_parse_gif_structure_rejects_spoofed_or_malformed_streams() -> None:
+    # Minimal valid 1x1 1-frame GIF89a with a 2-color Global Color Table.
+    header_and_gct = (
+        b"GIF89a"
+        + (1).to_bytes(2, "little")
+        + (1).to_bytes(2, "little")
+        + bytes([0x80, 0x00, 0x00])
+        + b"\x00\x00\x00\xff\xff\xff"
+    )
+    one_frame = (
+        b"\x2c"
+        + (0).to_bytes(2, "little")
+        + (0).to_bytes(2, "little")
+        + (1).to_bytes(2, "little")
+        + (1).to_bytes(2, "little")
+        + b"\x00\x02\x02\x4c\x01\x00"
+    )
+    comment_payload = b"\x21\xf9\x04" * 10
+    spoofed_comment = b"\x21\xfe" + bytes([len(comment_payload)]) + comment_payload + b"\x00"
+    single_frame_with_spoofed_gce = header_and_gct + spoofed_comment + one_frame + b"\x3b"
+
+    assert _parse_gif_structure(single_frame_with_spoofed_gce) == (1, 1, 1)
+
+    for malformed in (
+        b"NOTGIF",
+        header_and_gct + b"\x3b",  # zero image frames
+        header_and_gct + one_frame,  # missing trailer
+        header_and_gct + one_frame + b"\x3b\x00",  # trailing bytes after trailer
+        header_and_gct + one_frame[:-2] + b"\x3b",  # truncated sub-block
+    ):
+        with pytest.raises(ValueError):
+            _parse_gif_structure(malformed)
+
+
 def test_demo_gif_asset_is_valid_and_embedded_below_badges() -> None:
     gif_path = REPO_ROOT / "docs/assets/demo.gif"
     assert gif_path.is_file(), "Expected rendered terminal demo at docs/assets/demo.gif"
 
     gif_bytes = gif_path.read_bytes()
     assert len(gif_bytes) > 10_000, "Expected non-trivial animated GIF payload"
-    assert gif_bytes[:6] in (b"GIF87a", b"GIF89a"), f"Invalid GIF header: {gif_bytes[:6]!r}"
-    assert gif_bytes[-1] == 0x3B, "Expected GIF trailer byte 0x3B"
 
-    width = int.from_bytes(gif_bytes[6:8], "little")
-    height = int.from_bytes(gif_bytes[8:10], "little")
+    width, height, frame_count = _parse_gif_structure(gif_bytes)
     assert (width, height) == (1000, 620), f"Unexpected GIF dimensions: {width}x{height}"
-    assert gif_bytes.count(b"\x21\xf9\x04") >= 10, "Expected multi-frame animated GIF"
+    assert frame_count >= 10, f"Expected multi-frame animated GIF, got {frame_count} frame(s)"
 
     readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     embed_snippet = "![Verdict terminal demo](docs/assets/demo.gif)"
