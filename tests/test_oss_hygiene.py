@@ -114,7 +114,10 @@ def test_contributing_and_security_guides_exist_with_required_guidance() -> None
 
 def test_funding_and_github_templates_are_valid() -> None:
     funding = yaml.safe_load((REPO_ROOT / ".github" / "FUNDING.yml").read_text(encoding="utf-8"))
-    assert funding == {"github": ["divydvd"]}
+    assert funding == {
+        "github": ["divydvd"],
+        "buy_me_a_coffee": "divydwivedi",
+    }
 
     for template_name in ("bug_report.yml", "feature_request.yml"):
         path = REPO_ROOT / ".github" / "ISSUE_TEMPLATE" / template_name

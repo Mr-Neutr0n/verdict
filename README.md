@@ -7,6 +7,7 @@ Deterministic end-to-end mobile testing for Android, iOS, and custom keyboards â
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![GitHub Sponsors](https://img.shields.io/github/sponsors/divydvd?label=Sponsor)](https://github.com/sponsors/divydvd)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-%245-FFDD00?logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/divydwivedi)
 
 ![Verdict terminal demo](docs/assets/demo.gif)
 
@@ -207,7 +208,7 @@ verdict run examples/ios_smoke.yaml --platform ios --device UDID \
 - `--app`, `--capability`, and `--capabilities-file` apply only to `--platform ios` and raise a usage error on Android.
 - Exit `0`: `PASSED`. Exit `1`: `FAILED`. Exit `2`: `BLOCKED` (connection failure or missing `ios` extra). Exit `3`: `SKIPPED` (scenario `platforms` excludes `ios`).
 
-## Development, contributing, and support
+## Development and contributing
 
 Set up a local virtual environment and run the verification suite:
 
@@ -224,4 +225,20 @@ python3.12 -m venv .venv
 - Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for development workflow and pull request guidelines.
 - Read [`SECURITY.md`](SECURITY.md) to report security vulnerabilities privately.
 - Released under the [MIT License](LICENSE).
-- Support ongoing open-source development via [GitHub Sponsors](https://github.com/sponsors/divydvd).
+
+## Support and sponsorship
+
+Verdict is MIT-licensed open-source software. You can fund maintenance, mobile driver updates, and new releases on GitHub Sponsors or Buy Me a Coffee.
+
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-divydvd-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/divydvd)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-%245-FFDD00?logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/divydwivedi)
+
+| Tier | Price | Platform | What it supports |
+| --- | --- | --- | --- |
+| **Buy me a coffee** | `$5` one-time (`1` coffee) | [Buy Me a Coffee](https://buymeacoffee.com/divydwivedi) or [GitHub Sponsors](https://github.com/sponsors/divydvd) | One-time support for bug fixes, mobile driver updates, and documentation improvements. |
+| **Community Supporter** | `$5 / month` | [GitHub Sponsors](https://github.com/sponsors/divydvd) | Monthly support for ongoing maintenance, CI checks, and new Android and iOS releases. |
+| **Featured Backer** | `$15 / month` or `$15` (`3` coffees) | [GitHub Sponsors](https://github.com/sponsors/divydvd) or [Buy Me a Coffee](https://buymeacoffee.com/divydwivedi) | Name or GitHub handle listed in [Supporters](#supporters) below, plus priority triage on community bug reports. |
+
+### Supporters
+
+Featured Backers (`$15 / month` on [GitHub Sponsors](https://github.com/sponsors/divydvd) or `3` coffees on [Buy Me a Coffee](https://buymeacoffee.com/divydwivedi)) appear here. Become the first Featured Backer, and open an issue or add a note with the name or GitHub handle to list.
