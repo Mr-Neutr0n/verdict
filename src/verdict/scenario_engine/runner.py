@@ -14,6 +14,7 @@ from verdict.core.exceptions import DriverError, ElementNotFoundError, VerdictEr
 from verdict.core.models import AssertionResult, RunContext, Timeline, TimelineEvent
 from verdict.device_driver.base import DeviceDriver, KeyboardDriver
 from verdict.evidence.collector import EvidenceCollector
+from verdict.evidence.privacy import private_dir
 from verdict.scenario_engine.schema import ScenarioSpec, StepSpec
 
 
@@ -315,14 +316,13 @@ def run_scenario(
     """
     resolved_run_id = run_id or str(uuid.uuid4())
     if evidence_dir is not None:
-        resolved_evidence_dir = evidence_dir
+        resolved_evidence_dir = private_dir(evidence_dir)
     elif default_evidence_dir is not None:
-        resolved_evidence_dir = default_evidence_dir
+        resolved_evidence_dir = private_dir(default_evidence_dir)
     else:
-        resolved_evidence_dir = Path(
-            tempfile.mkdtemp(prefix=f"verdict-evidence-{resolved_run_id}-")
+        resolved_evidence_dir = private_dir(
+            Path(tempfile.mkdtemp(prefix=f"verdict-evidence-{resolved_run_id}-"))
         )
-        resolved_evidence_dir.chmod(0o700)
 
     max_attempts = max(1, spec.retries.max_attempts)
     timeline = Timeline(run_id=resolved_run_id, scenario_name=spec.name)

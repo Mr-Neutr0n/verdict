@@ -5,6 +5,7 @@ from pathlib import Path
 from verdict.core.exceptions import VerdictError
 from verdict.core.models import EvidenceRef
 from verdict.device_driver.base import DeviceDriver
+from verdict.evidence.privacy import private_dir, private_file
 
 
 class EvidenceCollector:
@@ -18,14 +19,11 @@ class EvidenceCollector:
         self._evidence_dir = evidence_dir
 
     def _private_dir(self) -> Path:
-        self._evidence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self._evidence_dir.chmod(0o700)
-        return self._evidence_dir
+        return private_dir(self._evidence_dir)
 
     @staticmethod
     def _private_file(path: Path) -> Path:
-        path.chmod(0o600)
-        return path
+        return private_file(path)
 
     def capture(self, kind: str, seq: int) -> EvidenceRef | None:
         if kind == "screenshot":

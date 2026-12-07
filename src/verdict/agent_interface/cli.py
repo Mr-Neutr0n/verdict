@@ -44,6 +44,7 @@ from verdict.device_state.restore import (
     load_baseline,
     restore,
 )
+from verdict.evidence.privacy import private_dir
 from verdict.reporting.generator import DEFAULT_FORMATS, ReportGenerator
 from verdict.scenario_engine.parser import parse_scenario
 from verdict.scenario_engine.runner import ScenarioResult, run_scenario
@@ -128,10 +129,10 @@ def execute_run(
         result = _skipped_result(spec, platform)
         ReportGenerator(output_dir).generate(result, formats=formats)
         return result
+    # Prepare the private evidence directory before the driver exists: a
+    # storage failure here must not leave a device session open.
+    evidence_dir = private_dir(output_dir / "evidence")
     driver = driver_factory(device)
-    evidence_dir = output_dir / "evidence"
-    evidence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    evidence_dir.chmod(0o700)
     if hasattr(driver, "evidence_dir"):
         driver.evidence_dir = evidence_dir
     try:
